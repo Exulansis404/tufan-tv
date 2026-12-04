@@ -88,6 +88,7 @@ import live.tufan.app.data.Store
 import live.tufan.app.model.MediaItem
 import live.tufan.app.model.Playable
 import live.tufan.app.ui.MainActivity
+import live.tufan.app.ui.components.ChannelLogo
 import live.tufan.app.ui.theme.LocalIsTv
 import live.tufan.app.ui.theme.Tc
 import live.tufan.app.ui.theme.TufanTheme
@@ -531,7 +532,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
             Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!tv) CtlButton(Icons.Filled.ArrowBack, "Back") { finish() }
                 req.channels?.getOrNull(channelIndex.value)?.let { ch ->
-                    live.tufan.app.ui.components.ChannelLogo(ch, Modifier.padding(end = 12.dp).size(76.dp, 44.dp))
+                    ChannelLogo(ch, Modifier.padding(end = 12.dp).size(76.dp, 44.dp))
                 }
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     Text(title.value, style = MaterialTheme.typography.headlineSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
