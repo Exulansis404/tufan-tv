@@ -46,6 +46,14 @@ jobs:
           cp app/build/outputs/apk/release/app-universal-release.apk out/Tufan-$V-universal.apk
           cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk out/Tufan-$V-tv-32bit.apk
           cp app/build/outputs/apk/release/app-arm64-v8a-release.apk out/Tufan-$V-arm64.apk
+          cat > out/version.json <<JSON
+          {"code": ${{ github.run_number }}, "name": "$V",
+           "notes": "$(git log -1 --pretty=%s | sed 's/"/\\"/g')",
+           "tv32": "https://github.com/${{ github.repository }}/releases/download/v$V/Tufan-$V-tv-32bit.apk",
+           "arm64": "https://github.com/${{ github.repository }}/releases/download/v$V/Tufan-$V-arm64.apk",
+           "universal": "https://github.com/${{ github.repository }}/releases/download/v$V/Tufan-$V-universal.apk"}
+          JSON
+          cat out/version.json
           ls -la out
 
       - uses: actions/upload-artifact@v4
@@ -63,7 +71,9 @@ jobs:
         with:
           tag_name: v1.0.${{ github.run_number }}
           name: Tufan 1.0.${{ github.run_number }}
-          files: out/*.apk
+          files: |
+            out/*.apk
+            out/version.json
           body: |
             Install **Tufan-…-universal.apk** on any device.
             Smaller downloads: **tv-32bit** for most Android TVs / TV boxes, **arm64** for modern phones.

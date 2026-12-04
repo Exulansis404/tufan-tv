@@ -324,7 +324,8 @@ private fun UpdateRow() {
             msg = "Checking…"
             scope.launch {
                 val u = live.tufan.app.data.Updater.check(force = true)
-                msg = if (u == null) "You're on the latest version (${BuildConfig.VERSION_NAME})." else "Version ${u.versionName} is available."
+                msg = live.tufan.app.data.Updater.lastError.value
+                    ?: if (u == null) "You're on the latest version (${BuildConfig.VERSION_NAME})." else "Version ${u.versionName} is available."
             }
         }, small = true)
         live.tufan.app.data.Updater.available.value?.let { u ->

@@ -26,36 +26,59 @@ object Updater {
     val status = mutableStateOf<String?>(null)
     private var checkedThisRun = false
 
-    /** Returns the update if there is one (also published through [available]). */
+    private const val VERSION_FILE = "https://github.com/Exulansis404/tufan-tv/releases/latest/download/version.json"
+
+    /** Set when the last check failed (network, GitHub unreachable...). */
+    val lastError = mutableStateOf<String?>(null)
+
+    /**
+     * Returns the update if there is one (also published through [available]).
+     * Uses a small version.json on GitHub's download servers (no API rate limit);
+     * falls back to the REST API.
+     */
     suspend fun check(force: Boolean = false): UpdateInfo? {
         if (checkedThisRun && !force) return available.value
         checkedThisRun = true
-        return try {
-            val o = JSONObject(Http.get(LATEST, mapOf("Accept" to "application/vnd.github+json")))
-            val tag = o.optString("tag_name")                      // v1.0.<build>
-            val code = tag.substringAfterLast('.').toIntOrNull() ?: return null
-            if (code <= BuildConfig.VERSION_CODE) { available.value = null; return null }
-            val assets = o.optJSONArray("assets") ?: return null
-            val names = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
-            val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: ""
-            val pick = when {
-                abi.startsWith("arm64") -> names.firstOrNull { it.optString("name").contains("arm64") }
-                abi.startsWith("armeabi") -> names.firstOrNull { it.optString("name").contains("32bit") }
-                else -> null
-            } ?: names.firstOrNull { it.optString("name").contains("universal") } ?: names.firstOrNull()
-            pick ?: return null
-            val info = UpdateInfo(
-                versionCode = code,
-                versionName = tag.removePrefix("v"),
-                notes = o.optString("body").lines().filter { it.isNotBlank() }.take(8).joinToString("\n"),
-                apkUrl = pick.optString("browser_download_url"),
-                sizeBytes = pick.optLong("size"),
-            )
-            available.value = info
-            info
+        lastError.value = null
+        val info = try {
+            fromVersionFile()
         } catch (e: Exception) {
-            null
+            try { fromApi() } catch (e2: Exception) {
+                lastError.value = "Couldn't reach GitHub (${e.message ?: e2.message ?: "network error"})"
+                return null
+            }
         }
+        available.value = info?.takeIf { it.versionCode > BuildConfig.VERSION_CODE }
+        return available.value
+    }
+
+    private fun abiKey(): String {
+        val abi = Build.SUPPORTED_ABIS.firstOrNull() ?: ""
+        return when {
+            abi.startsWith("arm64") -> "arm64"
+            abi.startsWith("armeabi") -> "tv32"
+            else -> "universal"
+        }
+    }
+
+    private suspend fun fromVersionFile(): UpdateInfo {
+        val o = JSONObject(Http.get(VERSION_FILE))
+        val key = abiKey()
+        val url = o.optString(key).ifBlank { o.optString("universal") }
+        return UpdateInfo(o.getInt("code"), o.optString("name"), o.optString("notes"), url, 0L)
+    }
+
+    private suspend fun fromApi(): UpdateInfo? {
+        val o = JSONObject(Http.get(LATEST, mapOf("Accept" to "application/vnd.github+json")))
+        val tag = o.optString("tag_name")
+        val code = tag.substringAfterLast('.').toIntOrNull() ?: return null
+        val assets = o.optJSONArray("assets") ?: return null
+        val list = (0 until assets.length()).mapNotNull { assets.optJSONObject(it) }
+        val want = when (abiKey()) { "arm64" -> "arm64"; "tv32" -> "32bit"; else -> "universal" }
+        val pick = list.firstOrNull { it.optString("name").contains(want) }
+            ?: list.firstOrNull { it.optString("name").contains("universal") } ?: return null
+        return UpdateInfo(code, tag.removePrefix("v"), o.optString("body").lines().filter { it.isNotBlank() }.take(6).joinToString("\n"),
+            pick.optString("browser_download_url"), pick.optLong("size"))
     }
 
     suspend fun downloadAndInstall(ctx: Context, info: UpdateInfo) {

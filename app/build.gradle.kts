@@ -17,6 +17,7 @@ android {
         versionCode = buildNumber
         versionName = "1.0.$buildNumber"
         vectorDrawables { useSupportLibrary = true }
+        ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         buildConfigField("String", "TMDB_KEY", "\"070fb2a04b3d3d0640dac8d65342a79a\"")
     }
 
@@ -37,8 +38,9 @@ android {
 
     buildTypes {
         release {
-            isMinifyEnabled = false
-            isShrinkResources = false
+            isMinifyEnabled = true
+            isShrinkResources = true
+            proguardFiles(getDefaultProguardFile("proguard-android-optimize.txt"), "proguard-rules.pro")
             signingConfig = if (haveReleaseKey) signingConfigs.getByName("release") else signingConfigs.getByName("debug")
         }
     }
