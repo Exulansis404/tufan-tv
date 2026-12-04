@@ -87,6 +87,14 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("selftest", false) == true) {
             Thread { live.tufan.app.util.Diag.selfTest() }.start()
         }
+        if (intent?.getBooleanExtra("demoChannels", false) == true) {
+            // test-only: fill Live TV with the bundled logos so tiles can be checked without the ISP servers
+            val keys = runCatching { assets.list("logos")?.map { it.removeSuffix(".png") } }.getOrNull().orEmpty()
+            live.tufan.app.ui.screens.Feeds.channels = keys.mapIndexed { i, k ->
+                live.tufan.app.data.Channel(k.replaceFirstChar { it.uppercase() }, null,
+                    live.tufan.app.sources.ChannelGroups.order[i % 6], emptyList())
+            }.map { c -> c.copy(name = c.name) }
+        }
         val crash = live.tufan.app.util.Diag.takeCrash()
         // Optionally jump straight back into the last live channel on TV.
         if (savedInstanceState == null && intent?.getStringExtra("tab") == null && tv &&

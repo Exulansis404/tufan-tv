@@ -29,6 +29,15 @@ for t in Home Movies Live Library Settings; do
   adb exec-out screencap -p > smoke/tv-$t-open.png
   adb shell input keyevent BACK; sleep 2
 done
+adb shell am force-stop live.tufan.app
+adb shell am start -W -n $A --es tab Live --ez demoChannels true
+sleep 10
+adb exec-out screencap -p > smoke/phone-LiveDemo.png
+adb shell am force-stop live.tufan.app
+adb shell am start -W -n $A --es tab Live --ez demoChannels true --ez forceTv true
+sleep 10
+adb shell input keyevent DPAD_RIGHT; sleep 1
+adb exec-out screencap -p > smoke/tv-LiveDemo.png
 adb logcat -d > smoke/logcat.txt
 grep -E "TufanDiag|AndroidRuntime|FATAL" smoke/logcat.txt | head -300 > smoke/summary.txt
 cat smoke/summary.txt

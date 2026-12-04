@@ -273,40 +273,52 @@ private val groupColors = mapOf(
 
 fun groupColor(group: String?): Color = groupColors[group] ?: Color(0xFF6B7080)
 
-/** Channel logo on a uniform rounded plate; initials badge if the logo is missing or broken. */
+/** Logos bundled with the app (assets/logos/<channelKey>.png), cleaned up to one square format. */
+object LogoBook {
+    private var keys: Set<String>? = null
+    fun uri(ctx: android.content.Context, key: String): String? {
+        val k = keys ?: runCatching { ctx.assets.list("logos")?.map { it.removeSuffix(".png") }?.toSet() }.getOrNull().orEmpty().also { keys = it }
+        return if (key in k) "file:///android_asset/logos/$key.png" else null
+    }
+}
+
+/** Channel logo: bundled artwork first, then the server's logo, then an initials badge. */
 @Composable
 fun ChannelLogo(ch: Channel, modifier: Modifier = Modifier, focused: Boolean = false) {
-    var failed by remember(ch.key) { mutableStateOf(ch.logo == null) }
+    val ctx = androidx.compose.ui.platform.LocalContext.current
+    val bundled = remember(ch.key) { LogoBook.uri(ctx, ch.key) }
+    var failed by remember(ch.key) { mutableStateOf(bundled == null && ch.logo == null) }
     val accent = groupColor(ch.group)
-    Box(
-        modifier.clip(RoundedCornerShape(14.dp))
-            .background(
-                if (failed) Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.55f)))
-                else Brush.verticalGradient(listOf(Color(0xFFFAFAFC), Color(0xFFE6E7EC)))
-            ),
-        contentAlignment = Alignment.Center,
-    ) {
+    Box(modifier, contentAlignment = Alignment.Center) {
         if (!failed) {
             AsyncImage(
-                ch.logo, ch.name, contentScale = ContentScale.Fit,
-                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
+                bundled ?: ch.logo, ch.name, contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize()
+                    .then(if (bundled == null) Modifier.clip(RoundedCornerShape(10.dp)) else Modifier),
                 onError = { failed = true },
             )
         } else {
             val initials = ch.name.split(' ', '-').filter { it.isNotBlank() }.take(2)
                 .joinToString("") { w -> if (w.all { it.isDigit() }) w else w.take(1) }.uppercase()
-            Text(initials, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+            Box(
+                Modifier.fillMaxSize(0.8f).clip(RoundedCornerShape(16.dp))
+                    .background(Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.5f)))),
+                contentAlignment = Alignment.Center,
+            ) {
+                Text(initials, color = Color.White, style = MaterialTheme.typography.headlineMedium, fontWeight = FontWeight.Black)
+            }
         }
     }
 }
 
+/** Square "glass" channel tile: logo on a semi-transparent panel, number + favourite star. */
 @Composable
 fun ChannelCard(ch: Channel, onClick: () -> Unit, modifier: Modifier = Modifier, number: Int? = null) {
-    val w = if (LocalIsTv.current) 176.dp else 150.dp
+    val w = if (LocalIsTv.current) 150.dp else 112.dp
     val accent = groupColor(ch.group)
     val fav = Store.favChannels.contains(ch.key)
     Column(modifier.width(w)) {
-        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 11f), shape = RoundedCornerShape(16.dp), onLongClick = {
+        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(1f), shape = RoundedCornerShape(20.dp), onLongClick = {
             Nav.showMenu(
                 ch.name,
                 (if (fav) "Remove from favourite channels" else "Add to favourite channels") to { Store.toggleFavChannel(ch.key) },
@@ -314,25 +326,27 @@ fun ChannelCard(ch: Channel, onClick: () -> Unit, modifier: Modifier = Modifier,
         }) { focused ->
             Box(
                 Modifier.fillMaxSize()
-                    .background(Brush.linearGradient(listOf(if (focused) accent.copy(alpha = 0.55f) else Tc.surface2, Tc.surface)))
-                    .padding(10.dp),
+                    .background(
+                        Brush.verticalGradient(
+                            if (focused) listOf(Color.White.copy(alpha = 0.22f), accent.copy(alpha = 0.28f))
+                            else listOf(Color.White.copy(alpha = 0.09f), Color.White.copy(alpha = 0.04f))
+                        )
+                    )
+                    .border(1.dp, Color.White.copy(alpha = if (focused) 0f else 0.10f), RoundedCornerShape(20.dp)),
                 contentAlignment = Alignment.Center,
             ) {
-                ChannelLogo(ch, Modifier.fillMaxWidth(0.86f).aspectRatio(16f / 9f), focused)
-                Row(
-                    Modifier.align(Alignment.TopStart).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
-                        .padding(horizontal = 6.dp, vertical = 2.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                ) {
-                    Box(Modifier.size(6.dp).background(Tc.accent, RoundedCornerShape(50)))
-                    Spacer(Modifier.width(4.dp))
-                    Text("LIVE", style = MaterialTheme.typography.labelSmall, color = Color.White)
-                }
-                if (fav) Icon(Icons.Filled.Star, "Favourite", tint = Tc.gold, modifier = Modifier.align(Alignment.TopEnd).size(18.dp))
+                ChannelLogo(ch, Modifier.fillMaxSize(0.78f), focused)
+                Box(Modifier.align(Alignment.TopStart).padding(9.dp).size(7.dp).background(Tc.accent, RoundedCornerShape(50)))
+                if (fav) Icon(Icons.Filled.Star, "Favourite", tint = Tc.gold, modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).size(16.dp))
+                if (number != null) Text(
+                    "$number", style = MaterialTheme.typography.labelSmall, color = Color.White.copy(alpha = 0.75f),
+                    modifier = Modifier.align(Alignment.BottomStart).padding(7.dp)
+                        .background(Color.Black.copy(alpha = 0.35f), RoundedCornerShape(6.dp)).padding(horizontal = 5.dp, vertical = 1.dp),
+                )
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text((if (number != null) "$number  " else "") + ch.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(ch.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(6.dp).background(accent, RoundedCornerShape(50)))
             Spacer(Modifier.width(5.dp))

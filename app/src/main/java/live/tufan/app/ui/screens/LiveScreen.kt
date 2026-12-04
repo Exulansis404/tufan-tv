@@ -67,7 +67,7 @@ fun LiveScreen() {
     val numbers = remember(channels) { channels.withIndex().associate { (i, c) -> c.key to i + 1 } }
 
     LazyVerticalGrid(
-        columns = GridCells.Adaptive(if (tv) 168.dp else 140.dp),
+        columns = GridCells.Adaptive(if (tv) 140.dp else 104.dp),
         modifier = Modifier.fillMaxSize(),
         contentPadding = PaddingValues(start = screenPad(), end = screenPad(), bottom = 40.dp),
         horizontalArrangement = Arrangement.spacedBy(if (tv) 20.dp else 12.dp),
