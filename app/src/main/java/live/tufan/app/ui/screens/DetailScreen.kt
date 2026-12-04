@@ -1,0 +1,284 @@
+package live.tufan.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Add
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import android.widget.Toast
+import kotlinx.coroutines.launch
+import live.tufan.app.data.Catalog
+import live.tufan.app.data.Meta
+import live.tufan.app.data.MetaInfo
+import live.tufan.app.data.Store
+import live.tufan.app.model.Detail
+import live.tufan.app.model.Kind
+import live.tufan.app.model.MediaItem
+import live.tufan.app.model.Playable
+import live.tufan.app.ui.Nav
+import live.tufan.app.ui.components.Chip
+import live.tufan.app.ui.components.Loading
+import live.tufan.app.ui.components.Message
+import live.tufan.app.ui.components.PillButton
+import live.tufan.app.ui.components.Poster
+import live.tufan.app.ui.components.screenPad
+import live.tufan.app.ui.theme.LocalIsTv
+import live.tufan.app.ui.theme.Tc
+
+/** Neutral server names so the app feels like one service. */
+fun serverName(sourceId: String?): String {
+    val order = listOf("circle", "mazic", "haat", "dflix", "ftpbd", "relax", "files")
+    val i = order.indexOf(sourceId)
+    return if (i >= 0) "Server ${i + 1}" else "Server"
+}
+
+private data class VersionOption(val label: String, val sub: String, val playable: Playable?, val alt: MediaItem?)
+
+@Composable
+fun DetailScreen(item: MediaItem) {
+    val ctx = LocalContext.current
+    val tv = LocalIsTv.current
+    val scope = rememberCoroutineScope()
+    var detail by remember(item.key) { mutableStateOf<Detail?>(null) }
+    var error by remember(item.key) { mutableStateOf<String?>(null) }
+    var meta by remember(item.key) { mutableStateOf<MetaInfo?>(null) }
+    var alts by remember(item.key) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var seasonIdx by remember(item.key) { mutableStateOf(0) }
+    var fav by remember(item.key) { mutableStateOf(Store.isFavorite(item)) }
+
+    LaunchedEffect(item.key) {
+        try { detail = Catalog.detail(item) } catch (e: Exception) { error = "Couldn't load this title (${e.message ?: "network error"})." }
+    }
+    LaunchedEffect(item.key) { meta = runCatching { Meta.lookup(item.title, item.year, item.kind, full = true) }.getOrNull() }
+    LaunchedEffect(item.key) { alts = runCatching { Catalog.alternatesFor(item) }.getOrDefault(emptyList()) }
+
+    val d = detail
+    val description = d?.description ?: meta?.overview
+    val rating = d?.rating ?: meta?.rating
+    val genres = (d?.genres?.takeIf { it.isNotEmpty() } ?: meta?.genres ?: emptyList()).take(4)
+    val shown = (d?.item ?: item).let { base ->
+        base.copy(
+            poster = base.poster ?: item.poster ?: meta?.poster,
+            backdrop = meta?.backdrop ?: base.backdrop ?: item.backdrop,
+            year = base.year ?: item.year ?: meta?.year,
+        )
+    }
+    val isSeries = d?.seasons?.isNotEmpty() == true || item.kind == Kind.SERIES
+
+    fun playVersion(v: VersionOption) {
+        if (v.playable != null) {
+            Nav.playItem(ctx, shown, listOf(v.playable.copy(title = shown.title)))
+        } else if (v.alt != null) {
+            scope.launch {
+                val ad = runCatching { Catalog.detail(v.alt) }.getOrNull()
+                when {
+                    ad == null -> Toast.makeText(ctx, "That server didn't answer", Toast.LENGTH_SHORT).show()
+                    ad.versions.isNotEmpty() -> Nav.playItem(ctx, shown, listOf(ad.versions.first().copy(title = shown.title)))
+                    ad.seasons.isNotEmpty() -> Nav.open(ctx, v.alt)
+                    else -> Toast.makeText(ctx, "No stream on that server", Toast.LENGTH_SHORT).show()
+                }
+            }
+        }
+    }
+
+    val versionOptions: List<VersionOption> = buildList {
+        d?.versions?.forEach { p ->
+            add(VersionOption(p.label?.takeIf { it.isNotBlank() } ?: shown.quality ?: "Play", serverName(p.sourceId ?: item.sourceId), p, null))
+        }
+        if (!isSeries) alts.forEach { a ->
+            add(VersionOption(a.quality ?: a.subtitle ?: "Alternate", serverName(a.sourceId), null, a))
+        }
+    }
+
+    fun playEpisode(si: Int, ei: Int) {
+        val season = d?.seasons?.getOrNull(si) ?: return
+        Nav.playItem(ctx, shown, season.episodes.map { it.playable }, ei, season.episodes.map { "${season.name} · ${it.title}" })
+    }
+
+    fun mainPlay() {
+        if (d == null) return
+        if (d.seasons.isNotEmpty()) {
+            val last = Store.history.firstOrNull { it.item.key == item.key }
+            if (last?.playUrl != null) { Nav.resume(ctx, last); return }
+            playEpisode(0, 0)
+        } else if (versionOptions.isNotEmpty()) playVersion(versionOptions.first())
+        else Toast.makeText(ctx, "No stream found for this title", Toast.LENGTH_SHORT).show()
+    }
+
+    Box(Modifier.fillMaxSize()) {
+        // backdrop
+        Box(Modifier.fillMaxWidth().height(if (tv) 420.dp else 280.dp)) {
+            Poster(shown, Modifier.fillMaxSize(), wantBackdrop = true)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Tc.bg.copy(alpha = 0.25f), Tc.bg.copy(alpha = 0.75f), Tc.bg))))
+            if (tv) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Tc.bg, Tc.bg.copy(alpha = 0.6f), Color.Transparent))))
+        }
+        LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
+            item { Spacer(Modifier.height(if (tv) 90.dp else 150.dp)) }
+            item {
+                Row(Modifier.padding(horizontal = screenPad()), verticalAlignment = Alignment.Bottom) {
+                    Poster(shown, Modifier.width(if (tv) 190.dp else 112.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
+                    Spacer(Modifier.width(if (tv) 28.dp else 16.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(shown.title, style = if (tv) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                        Spacer(Modifier.height(6.dp))
+                        Row(verticalAlignment = Alignment.CenterVertically) {
+                            if (rating != null) {
+                                Icon(Icons.Filled.Star, null, tint = Tc.gold, modifier = Modifier.size(16.dp))
+                                Text(" $rating   ", color = Tc.text, style = MaterialTheme.typography.labelLarge)
+                            }
+                            val metaLine = listOfNotNull(shown.year, if (isSeries) "Series" else "Movie", d?.runtime, shown.quality).joinToString("  ·  ")
+                            Text(metaLine, color = Tc.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1)
+                        }
+                        if (genres.isNotEmpty()) {
+                            Spacer(Modifier.height(6.dp))
+                            Text(genres.joinToString("  •  "), color = Tc.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+                        }
+                        if (tv) {
+                            Spacer(Modifier.height(16.dp))
+                            Buttons(d != null, isSeries, fav, ::mainPlay) { Store.toggleFavorite(shown); fav = Store.isFavorite(shown) }
+                        }
+                    }
+                }
+            }
+            if (!tv) item {
+                Box(Modifier.padding(horizontal = screenPad(), vertical = 14.dp)) {
+                    Buttons(d != null, isSeries, fav, ::mainPlay) { Store.toggleFavorite(shown); fav = Store.isFavorite(shown) }
+                }
+            }
+            if (description != null) item {
+                Text(
+                    description, color = Tc.text.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyLarge,
+                    modifier = Modifier.padding(horizontal = screenPad(), vertical = 12.dp).widthIn(max = 820.dp),
+                    maxLines = 6, overflow = TextOverflow.Ellipsis,
+                )
+            }
+            d?.cast?.let { c ->
+                item { Text("Starring: $c", color = Tc.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = screenPad()), maxLines = 2) }
+            }
+            if (d == null && error == null) item { Loading() }
+            error?.let { e -> item { Message(e) } }
+
+            if (!isSeries && versionOptions.isNotEmpty()) {
+                item {
+                    Text(if (versionOptions.size > 1) "Choose a version" else "Version", style = MaterialTheme.typography.titleLarge,
+                        modifier = Modifier.padding(start = screenPad(), top = 18.dp, bottom = 8.dp))
+                }
+                item {
+                    LazyRow(contentPadding = PaddingValues(horizontal = screenPad()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                        items(versionOptions) { v -> VersionCard(v) { playVersion(v) } }
+                    }
+                }
+            }
+            if (d != null && d.seasons.isNotEmpty()) {
+                item {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = screenPad(), vertical = 14.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(d.seasons.size) { i -> Chip(d.seasons[i].name, i == seasonIdx) { seasonIdx = i } }
+                    }
+                }
+                val season = d.seasons.getOrNull(seasonIdx)
+                if (season != null) {
+                    items(season.episodes.size) { ei ->
+                        EpisodeRow(ei, season.episodes[ei].title, season.episodes[ei].playable.label) { playEpisode(seasonIdx, ei) }
+                    }
+                }
+            }
+            if (d != null && d.seasons.isEmpty() && d.versions.isEmpty() && alts.isEmpty() && error == null) {
+                item { Message("No playable stream was found for this title on its server.") }
+            }
+        }
+    }
+}
+
+@Composable
+private fun Buttons(ready: Boolean, series: Boolean, fav: Boolean, onPlay: () -> Unit, onFav: () -> Unit) {
+    Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+        PillButton(if (!ready) "Loading…" else if (series) "Play" else "Watch now", onClick = onPlay, icon = Icons.Filled.PlayArrow, primary = true)
+        PillButton(if (fav) "In My List" else "My List", onClick = onFav, icon = if (fav) Icons.Filled.Check else Icons.Filled.Add)
+    }
+}
+
+@Composable
+private fun VersionCard(v: VersionOption, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Column(
+        Modifier.width(190.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (focused) Color.White else Tc.surface2)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(14.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Icon(Icons.Filled.PlayArrow, null, tint = if (focused) Color.Black else Tc.accent, modifier = Modifier.size(20.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(v.label, color = if (focused) Color.Black else Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(4.dp))
+        Text(v.sub, color = if (focused) Color.DarkGray else Tc.muted, style = MaterialTheme.typography.bodySmall)
+    }
+}
+
+@Composable
+private fun EpisodeRow(index: Int, title: String, sub: String?, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Row(
+        Modifier.padding(horizontal = screenPad(), vertical = 4.dp).fillMaxWidth().widthIn(max = 900.dp)
+            .clip(RoundedCornerShape(10.dp))
+            .background(if (focused) Color.White else Tc.surface)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Text("${index + 1}".padStart(2, '0'), color = if (focused) Tc.accent else Tc.faint, style = MaterialTheme.typography.titleLarge, fontWeight = FontWeight.Black)
+        Spacer(Modifier.width(16.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (focused) Color.Black else Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            if (sub != null) Text(sub, color = if (focused) Color.DarkGray else Tc.muted, style = MaterialTheme.typography.bodySmall)
+        }
+        Icon(Icons.Filled.PlayArrow, null, tint = if (focused) Color.Black else Tc.muted)
+    }
+}

@@ -1,0 +1,338 @@
+package live.tufan.app.ui.screens
+
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.OutlinedTextField
+import androidx.compose.material3.OutlinedTextFieldDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalSoftwareKeyboardController
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import live.tufan.app.BuildConfig
+import live.tufan.app.data.Catalog
+import live.tufan.app.data.Store
+import live.tufan.app.model.Kind
+import live.tufan.app.model.MediaItem
+import live.tufan.app.ui.Nav
+import live.tufan.app.ui.PhoneTopBar
+import live.tufan.app.ui.components.ChannelCard
+import live.tufan.app.ui.components.Chip
+import live.tufan.app.ui.components.ContinueCard
+import live.tufan.app.ui.components.ItemRow
+import live.tufan.app.ui.components.Loading
+import live.tufan.app.ui.components.Message
+import live.tufan.app.ui.components.PillButton
+import live.tufan.app.ui.components.SectionTitle
+import live.tufan.app.ui.components.screenPad
+import live.tufan.app.ui.theme.LocalIsTv
+import live.tufan.app.ui.theme.Tc
+
+// ---------------------------------------------------------------- Search
+
+private var lastQuery = ""
+private var lastResult: Catalog.SearchResult? = null
+
+@Composable
+fun SearchScreen() {
+    val ctx = LocalContext.current
+    val tv = LocalIsTv.current
+    val scope = rememberCoroutineScope()
+    val kb = LocalSoftwareKeyboardController.current
+    var query by rememberSaveable { mutableStateOf(lastQuery) }
+    var result by remember { mutableStateOf(lastResult) }
+    var loading by remember { mutableStateOf(false) }
+    var job by remember { mutableStateOf<Job?>(null) }
+    val focus = remember { FocusRequester() }
+
+    fun run(q: String, debounce: Boolean) {
+        job?.cancel()
+        if (q.trim().length < 2) { result = null; loading = false; return }
+        job = scope.launch {
+            if (debounce) delay(650)
+            loading = true
+            val r = runCatching { Catalog.search(q) }.getOrNull()
+            result = r; lastResult = r; lastQuery = q
+            loading = false
+        }
+    }
+    LaunchedEffect(Unit) { if (!tv && result == null) runCatching { focus.requestFocus() } }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        item { PhoneTopBar("Search") }
+        item {
+            Column(Modifier.padding(horizontal = screenPad(), vertical = if (tv) 28.dp else 8.dp)) {
+                if (tv) Text("Search everything", style = MaterialTheme.typography.headlineMedium)
+                Spacer(Modifier.height(10.dp))
+                OutlinedTextField(
+                    value = query,
+                    onValueChange = { query = it; run(it, debounce = true) },
+                    modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp).focusRequester(focus),
+                    placeholder = { Text("Movies, series, channels…", color = Tc.muted) },
+                    leadingIcon = { Icon(Icons.Filled.Search, null, tint = Tc.muted) },
+                    singleLine = true,
+                    shape = RoundedCornerShape(14.dp),
+                    keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                    keyboardActions = KeyboardActions(onSearch = { kb?.hide(); run(query, debounce = false) }),
+                    colors = OutlinedTextFieldDefaults.colors(
+                        focusedBorderColor = Tc.accent, unfocusedBorderColor = Tc.surface3,
+                        focusedContainerColor = Tc.surface, unfocusedContainerColor = Tc.surface,
+                        cursorColor = Tc.accent,
+                    ),
+                )
+            }
+        }
+        if (loading) item { Loading() }
+        val r = result
+        if (r != null && !loading) {
+            if (r.titles.isEmpty() && r.files.isEmpty() && r.channels.isEmpty()) item { Message("No results for “$query”.") }
+            if (r.channels.isNotEmpty()) item {
+                Column {
+                    SectionTitle("Channels")
+                    LazyRow(contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                        items(r.channels, key = { it.key }) { ch -> ChannelCard(ch, { Nav.playChannel(ctx, ch, r.channels) }) }
+                    }
+                }
+            }
+            val movies = r.titles.filter { it.kind == Kind.MOVIE }
+            val series = r.titles.filter { it.kind == Kind.SERIES }
+            if (movies.isNotEmpty()) item { ItemRow("Movies", movies, onItem = { Nav.open(ctx, it) }) }
+            if (series.isNotEmpty()) item { ItemRow("Series", series, onItem = { Nav.open(ctx, it) }) }
+            if (r.files.isNotEmpty()) {
+                item { SectionTitle("In the library") }
+                items(r.files, key = { it.key }) { f -> FileResult(f) { Nav.open(ctx, f) } }
+            }
+        }
+        if (r == null && !loading) item {
+            Column(Modifier.padding(horizontal = screenPad(), vertical = 12.dp)) {
+                Text("Try", color = Tc.muted, style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.height(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("Avatar", "Pushpa", "Money Heist", "T Sports", "Jawan").forEach { s -> Chip(s, false) { query = s; run(s, false) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileResult(item: MediaItem, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Row(
+        Modifier.padding(horizontal = screenPad(), vertical = 4.dp).fillMaxWidth().widthIn(max = 900.dp)
+            .clip(RoundedCornerShape(10.dp)).background(if (focused) Color.White else Tc.surface)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(if (item.kind == Kind.FOLDER) Icons.Filled.Folder else Icons.Filled.PlayArrow, null, tint = if (focused) Tc.accent else Tc.muted)
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(item.title, color = if (focused) Color.Black else Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            val sub = listOfNotNull(item.year, item.quality, item.subtitle, if (item.kind == Kind.FOLDER) "Folder" else "Video").joinToString(" · ")
+            Text(sub, color = if (focused) Color.DarkGray else Tc.muted, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+}
+
+// ---------------------------------------------------------------- My List
+
+@Composable
+fun MyListScreen() {
+    val ctx = LocalContext.current
+    val tv = LocalIsTv.current
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        item { PhoneTopBar("My List") }
+        if (tv) item { Text("My List", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = screenPad(), top = 28.dp)) }
+        if (Store.history.isNotEmpty()) item {
+            Column(Modifier.padding(vertical = 8.dp)) {
+                SectionTitle("Continue watching", action = "Clear", onAction = { Store.clearHistory() })
+                LazyRow(contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
+                    items(Store.history.toList(), key = { it.item.key }) { h -> ContinueCard(h) { Nav.resume(ctx, h) } }
+                }
+            }
+        }
+        if (Store.favorites.isNotEmpty()) item {
+            Column {
+                SectionTitle("Saved")
+                PosterGrid(Store.favorites.toList()) { Nav.open(ctx, it) }
+            }
+        }
+        if (Store.history.isEmpty() && Store.favorites.isEmpty()) item {
+            Message("Nothing here yet. Press “My List” on any title to save it, and what you watch shows up here so you can continue later.")
+        }
+    }
+}
+
+// ---------------------------------------------------------------- Settings
+
+@Composable
+fun SettingsScreen() {
+    val tv = LocalIsTv.current
+    var key by remember { mutableStateOf(Store.tmdbKey.value) }
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = screenPad(), end = screenPad(), bottom = 40.dp)) {
+        item { PhoneTopBar("Settings") }
+        if (tv) item { Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 28.dp, bottom = 8.dp)) }
+
+        item { Header("Video player") }
+        item {
+            Column {
+                Text("Auto uses the fast built-in player and switches to the VLC engine by itself when a file needs it (DTS/AC3 audio, unusual formats).",
+                    color = Tc.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.widthIn(max = 720.dp))
+                Spacer(Modifier.height(10.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf("auto" to "Auto (recommended)", "exo" to "Built-in only", "vlc" to "VLC always").forEach { (v, label) ->
+                        Chip(label, Store.engine.value == v) { Store.setEngine(v) }
+                    }
+                }
+            }
+        }
+
+        item { Header("Servers") }
+        item {
+            Column {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text("Green = reachable from your connection. Turn a server off to hide it everywhere.", color = Tc.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
+                    PillButton("Re-check", onClick = { Catalog.refreshStatus() }, small = true)
+                }
+                Spacer(Modifier.height(8.dp))
+            }
+        }
+        items(Catalog.all, key = { it.id }) { s ->
+            val ok = Catalog.status[s.id]
+            val hidden = Store.hiddenSources.contains(s.id)
+            SettingRow(
+                title = s.name,
+                sub = when (ok) { true -> "Online"; false -> "Not reachable"; null -> "Checking…" } + if (hidden) " · hidden" else "",
+                dot = when (ok) { true -> Tc.green; false -> Tc.accent; null -> Tc.faint },
+                action = if (hidden) "Show" else "Hide",
+            ) { Store.toggleSource(s.id) }
+        }
+
+        item { Header("Movie information (TMDB)") }
+        item {
+            Column {
+                Text("Posters, plots and ratings come from TMDB and IMDb. A key is already built in; paste your own here to change it.",
+                    color = Tc.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.widthIn(max = 720.dp))
+                Spacer(Modifier.height(8.dp))
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    OutlinedTextField(
+                        value = key, onValueChange = { key = it }, singleLine = true,
+                        modifier = Modifier.widthIn(max = 460.dp).weight(1f, fill = false),
+                        shape = RoundedCornerShape(12.dp),
+                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Tc.accent, unfocusedBorderColor = Tc.surface3),
+                    )
+                    Spacer(Modifier.width(10.dp))
+                    PillButton("Save", onClick = { Store.setTmdbKey(key) }, small = true)
+                }
+            }
+        }
+
+        item { Header("Updates") }
+        item { UpdateRow() }
+
+        item { Header("About") }
+        item {
+            Column {
+                Text("Tufan ${BuildConfig.VERSION_NAME} · One app for every Tufan server. Works only on your ISP's network.",
+                    color = Tc.muted, style = MaterialTheme.typography.bodyMedium)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Header(t: String) {
+    Text(t, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 26.dp, bottom = 8.dp))
+}
+
+@Composable
+private fun SettingRow(title: String, sub: String, dot: Color, action: String, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Row(
+        Modifier.padding(vertical = 3.dp).fillMaxWidth().widthIn(max = 720.dp).clip(RoundedCornerShape(10.dp))
+            .background(if (focused) Color.White else Tc.surface)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Box(Modifier.size(10.dp).background(dot, RoundedCornerShape(50)))
+        Spacer(Modifier.width(12.dp))
+        Column(Modifier.weight(1f)) {
+            Text(title, color = if (focused) Color.Black else Color.White, style = MaterialTheme.typography.titleSmall)
+            Text(sub, color = if (focused) Color.DarkGray else Tc.muted, style = MaterialTheme.typography.bodySmall)
+        }
+        Text(action, color = if (focused) Tc.accent else Tc.muted, style = MaterialTheme.typography.labelLarge)
+    }
+}
+
+@Composable
+private fun UpdateRow() {
+    val ctx = LocalContext.current
+    val scope = rememberCoroutineScope()
+    var msg by remember { mutableStateOf<String?>(null) }
+    Column {
+    Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        PillButton("Check for updates", onClick = {
+            msg = "Checking…"
+            scope.launch {
+                val u = live.tufan.app.data.Updater.check(force = true)
+                msg = if (u == null) "You're on the latest version (${BuildConfig.VERSION_NAME})." else "Version ${u.versionName} is available."
+            }
+        }, small = true)
+        live.tufan.app.data.Updater.available.value?.let { u ->
+            PillButton("Install ${u.versionName}", onClick = { scope.launch { live.tufan.app.data.Updater.downloadAndInstall(ctx, u) } }, primary = true, small = true)
+        }
+    }
+    (live.tufan.app.data.Updater.status.value ?: msg)?.let { Text(it, color = Tc.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 8.dp)) }
+    live.tufan.app.data.Updater.progress.value?.let { p ->
+        androidx.compose.material3.LinearProgressIndicator(progress = { p }, color = Tc.accent, trackColor = Tc.surface3, modifier = Modifier.padding(top = 8.dp).widthIn(max = 420.dp).fillMaxWidth())
+    }}
+}

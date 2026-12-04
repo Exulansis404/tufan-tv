@@ -1,0 +1,720 @@
+
+<meta name="robots" content="noindex,nofollow" />
+<meta name="author" content="Discovery" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="shortcut icon" href="/assets/images/icon.png" type="image/x-icon" />
+<meta name="theme-color" content="#000" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<title>DFLIX - Less is more</title>
+<link href="/assets/css/bootstrap.css?v=2.119" rel="stylesheet">
+<link href="/assets/css/custom.css?v=2.119" rel="stylesheet">
+<link href="/assets/plugins/flexslider/flexslider.css?v=2.119" rel="stylesheet">
+<link rel="stylesheet" href="/assets/plugins/montserrat-webfont/style.css?v=2.119">
+<link rel="stylesheet" href="/assets/plugins/fontawesome-free/css/all.min.css?v=2.119">
+<link rel="stylesheet" href="/assets/plugins/sweetalert2/sweetalert2.css?v=2.119">
+<!---<link href='https://fonts.googleapis.com/css?family=Lato:300,400,700,400italic,300italic' rel='stylesheet' type='text/css'>-->
+<link rel="stylesheet" href="/assets/owlcarousel/assets/owl.carousel.min.css">
+<link rel="stylesheet" href="/assets/owlcarousel/assets/owl.theme.default.min.css">
+
+<script src="/assets/js/jquery.min.js?v=3"></script>
+<!---<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.3/jquery.min.js"></script>-->
+
+<style>
+    @media all and (min-width: 992px) {
+        body {
+            background: url(https://t-images.discoveryftp.net/media/1080/uimg/defaultbg.jpg?v=2.119) !important;
+            background-repeat: no-repeat;
+            background-size: cover !important;
+            background-attachment: fixed !important;
+        }
+    }
+    @media all and (max-width: 992px) {
+        body {
+        background: url(https://t-images.discoveryftp.net/media/1080/uimg/defaultbg4.jpg?v=2.119) !important;
+        background-repeat: repeat;
+    }}
+</style>
+
+<body><div style="position: relative;z-index: 200;backdrop-filter: blur(5px);-webkit-backdrop-filter: blur(5px);
+    padding: 10px;
+    border-radius: 0px 0 15px 15px;
+    background-color: #8181812b;" class="container-lg">
+    <nav class="navbar navbar-expand-lg navbar-dark shadow-5-strong ">
+        <div class="container-fluid">
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse"
+                    data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent"
+                    aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+            <div class="tubelight">
+                <a style="font-size: 6px"
+                   href="/s"><span>D</span><span>F</span><span>L</span><span>I</span><span>X</span>
+                </a>
+            </div>
+        </div>
+        <br><div  class="search-container mx-auto d-flex align-items-center justify-content-center mt-5  mt-md-0"><span class="search-block"></span><div class="b"><div class="boxs"><select class="searchselect" name="category" id="category"><option value="s">Series</option><option value="m">Movies</option></select><input class="search-input" type="text" placeholder="Search Here" id="searchbox" name="searchbox" autocomplete="off" required></input><div class="result" style="position: absolute;"></div></div></div>    </nav>
+    <nav class="navbar navbar-expand-lg navbar-dark shadow-5-strong">
+        <div class="container-fluid containercustom">
+            <div class="collapse navbar-collapse " id="navbarSupportedContent">
+                <ul class="navbar-nav  mb-2 mb-lg-0">
+                    <li class='nav-item dropdown'><button id='navbarDropdown' role='button' data-bs-toggle='dropdown' aria-expanded='false'  class='fa-solid fa-angles-down float-end mobiletoggle  align-middle'></button><a class='nav-link' href="/m">Movies</a></li>
+                    <li class='nav-item dropdown'><button id='navbarDropdown' role='button' data-bs-toggle='dropdown' aria-expanded='false'  class='fa-solid fa-angles-down float-end mobiletoggle  align-middle'></button><a class='nav-link'>CDN</a><ul class='dropdown-menu' aria-labelledby='navbarDropdown'>
+                                                            <li><a class='dropdown-item' href='http://cdn1.discoveryftp.net'>CDN-1</a></li>
+                                <li><a class='dropdown-item' href='http://cdn2.discoveryftp.net'>CDN-2</a></li>
+                                <li><a class='dropdown-item' href='http://cdn3.discoveryftp.net'>CDN-3</a></li>
+                                <li><a class='dropdown-item' href='http://cdn4.discoveryftp.net'>CDN-4</a></li>
+                                <li><a class='dropdown-item' href='http://cdn5.discoveryftp.net'>CDN-5</a></li>
+                                                    </ul></li>
+                    <li class='nav-item dropdown'><button id='navbarDropdown' role='button' data-bs-toggle='dropdown' aria-expanded='false'  class='fa-solid fa-angles-down float-end mobiletoggle  align-middle'></button><a class='nav-link'  >GENRES</a><ul class='dropdown-menu' aria-labelledby='navbarDropdown'>
+                            <li> <a class='dropdown-item' href="/s/genre/Action"> Action</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Adventure"> Adventure</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Animation"> Animation</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Comedy"> Comedy</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Crime"> Crime</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Documentary"> Documentary</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Drama"> Drama</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Family"> Family</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Kids"> Kids</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Mystery"> Mystery</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/News"> News</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Reality"> Reality</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Sci-Fi"> Sci-Fi</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Fantasy"> Fantasy</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Soap"> Soap</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Talk"> Talk</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/War"> War</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Politics"> Politics</a></li>
+                            <li> <a class='dropdown-item' href="/s/genre/Western"> Western</a></li>
+
+                        </ul></li>
+                    <li class='nav-item dropdown'><a class='nav-link' href="/s/category/Animation">Animation</a></li>
+                    <li class='nav-item dropdown'><a class='nav-link' href="/s/category/Bangla">Bangla</a></li>
+                    <li class='nav-item dropdown'><a class='nav-link' href="/s/category/Hindi">Hindi</a></li>
+                    <li class='nav-item dropdown'><a class='nav-link' href="/s/category/South">South Indian</a></li>
+                    <li class='nav-item dropdown'><a class='nav-link' href="/s/category/Foreign">Foreign</a></li>
+                    <li class='nav-item dropdown'><a class='nav-link' href="/s/category/Dubbed">Dubbed</a></li>
+
+                </ul>
+            </div>
+        </div>
+    </nav>
+</div>
+
+<div class="container-lg mb-5 mt-5" style="background: #00000078;border-radius: 20px;">
+    <br>
+    <div class="description text-center">
+        <h1 style="color:#fff;font-family: 'Montserrat Light';
+    font-size: 25px;"><a style="color:greenyellow"> HINDI</a> SERIES PAGE <span style="color:greenyellow">1</span>
+        </h1>
+    </div><br>
+    <ul class="pagination justify-content-center">
+        <li class="page-item"><a class="page-link  bg-transparent">Page No: 1 <li class="page-item"><a class="page-link" href="/s/category/Hindi/2">2</a></li>  <li class="page-item"><a class="page-link" href="/s/category/Hindi/14"> Last </a></li> </a> </li> <li class="page-item"><a class="page-link" href="/s/category/Hindi/2">  Next</a> </li>     </ul><br>
+    <div class="row justify-content-center moviegrid">
+
+        <div class='main-content'>
+
+                <div class='row mx-auto'><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6643'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/82UCOLso29RQ4ihiau8DpocAGuH.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Maa Ka Sum ((2026))</div>
+                        <div class='fdetails mt-1'>Comedy, Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Agastya, a math prodigy, believes every problem has a formula - even love. When he sets out to find the perfect match for his mother, his algorithm-fueled adventure spirals into a hilarious tangle of bad dates, big feelings, and one unexpected discovery: sometimes love can't be calculated, only felt. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6644'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/A9krYovvsiUXcQLOnQ2O53MHVwd.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Maamla Legal Hai ((2024))</div>
+                        <div class='fdetails mt-1'>Comedy, Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Chaos collides with the letter of the law at District Court Patparganj, where quirky employees work to uphold justice — but not without a few objections. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6640'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://cds2.discoveryftp.net/Hindi Web Series/Chiraiya (2026)/poster.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Chiraiya ((2026))</div>
+                        <div class='fdetails mt-1'> <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'> <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6638'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/pEDJjtxj1PPd10PvJLo9w9RlQx6.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Sankalp ((2026))</div>
+                        <div class='fdetails mt-1'>Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>SANKALP is a premium Indian socio-political drama that explores how power is manufactured not through elections, but through mentorship and institutional control. Inspired by the ancient Chanakya–Chandragupta chronicles, the series reimagines political strategy for modern India, where classrooms replace battlefields and bureaucrats replace soldie <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6635'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/sBprJ6cIkWWKl4ABWgxNDKxe9kL.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Hello Bachhon ((2026))</div>
+                        <div class='fdetails mt-1'>Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>A physics teacher sets out to make quality education accessible to all students through online learning. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6631'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/xW8UKl010jOVFmqYhcYDl7neTue.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Psycho Saiyaan ((2026))</div>
+                        <div class='fdetails mt-1'>Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Kartik Pandey, a poetic student in Ujjain, becomes obsessed with Charu, convinced she is his destiny. When she disappears, he learns she’s trapped by ruthless gangster-politician Huntry Chauhan. Infiltrating Huntry’s haveli, Kartik enters a violent world of manipulation where love turns toxic, obsession deepens, and sanity blurs into madness. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6627'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/jmcdPIYu0oCi6hFkEcmc3GlI3k3.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Shabad - Reet aur Riwaaz ((2026))</div>
+                        <div class='fdetails mt-1'>Comedy, Drama, Family <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>In a tight-knit Punjabi household, Ghuppi a stammering teen, secretly chases his dream of football while being forced by his revered Ragi singer father to uphold the family tradition. As tensions rise, both father and son must confront. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6626'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/eai2N6BgHlQdL5oSeo94UX45CBN.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Amar Vishwas ((2026))</div>
+                        <div class='fdetails mt-1'>Crime, Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Brilliant, eccentric Mumbai lawyer Amar Vishwas defends the underprivileged while seeking hidden truths. When a powerful businessman is murdered, he navigates a deadly web of lies, suspects, and shocking twists to deliver justice. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6624'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/eSJGKRff52Pg2SfOiIdC4IlMMQR.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Bindiya Ke Bahubali ((2025))</div>
+                        <div class='fdetails mt-1'>Comedy <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>With humour, absurdity and family cat and mouse at its center, this is a tale of family gangsters in a fictitious madhouse city, Bindiya. As the current Don is put behind bars, the gangster family's alliances shift, new love, friendships, and betrayals explode until Bindiya becomes a full-blown circus-where love is a deal, power is personal, and ev <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6623'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/wvAwkKeIs7bkb6EJAYRzpANhfxM.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Daldal ((2026))</div>
+                        <div class='fdetails mt-1'>Drama, Mystery <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Haunted by the guilt of her past and dealing with the demons of her present, a newly-appointed DCP, Rita Ferreira, must embark on an investigation of a series of murders that puts her on a collision course with a cold-blooded serial killer. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6619'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/4ZTtFT94oCwC09yt8vQ1mEFwEeV.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Taskaree The Smuggler's Web ((2026))</div>
+                        <div class='fdetails mt-1'>Crime, Drama, Mystery <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>A dedicated customs officer and his team take on a notorious smuggler leading a powerful syndicate, but unexpected obstacles threaten their mission. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6602'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/gFDVXPMzgeW84Qi65OsjR1u3WCz.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>India's Best Dancer vs Super Dancer Champions ka Tashan ((2024))</div>
+                        <div class='fdetails mt-1'> <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Champions ka Tashan <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6523'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://cds2.discoveryftp.net/Hindi Web Series/Kuttram Purindhavan The Guilty One (2025)/poster.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Kuttram Purindhavan The Guilty One ((2025))</div>
+                        <div class='fdetails mt-1'> <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'> <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6524'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/g2AjAtiRSMbLVgqX6DnX5rzTpzH.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Nayanam ((2025))</div>
+                        <div class='fdetails mt-1'>Mystery <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Nayan, an ophthalmologist, runs an eye clinic for people in need. But he secretly carries out experiments in the clinic that help him look at the personal lives of his patients through their lenses. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6517'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/sJZ2JrdwCAGfTaKlW2kVmLhuz5t.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Thode Door Thode Paas ((2025))</div>
+                        <div class='fdetails mt-1'>Drama, Family <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Retired naval officer Ashwin Mehta takes an unconventional step to bring his family close. Each member gets 1 crore rupees if they can stay away from all their gadgets for 6 months! <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6515'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/wxi68hCKtlxg7zJSF9WWc2nUkYh.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Honeymoon Se Hatya ((2026))</div>
+                        <div class='fdetails mt-1'>Crime, Documentary, Mystery <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>A five-part true-crime docudrama uncovers real cases where wives kill their husbands. The series dives deep into how love, control, betrayal and hidden marital fractures can lead to fatal breakdowns <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6505'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/7uZ9ZQHVfOACW7Got0wMg8ykGkz.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Mrs. Deshpande ((2025))</div>
+                        <div class='fdetails mt-1'>Crime <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Behind a mask of beauty lies a darkness she's ready to unleash. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6500'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/lZoeUMY9p0uza3aAhtnFxoiksO4.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Single Papa ((2025))</div>
+                        <div class='fdetails mt-1'>Comedy, Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>When Gaurav finds a baby in the back of his car, he must defy his eccentric family, the adoption agency and societal norms to become a single papa. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6499'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/zsoQmFWqLuCzpNvyeIrggUsoc9I.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Real Kashmir Football Club ((2025))</div>
+                        <div class='fdetails mt-1'>Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Inspired by the true story of a Kashmiri Hindu Pandit and a Kashmiri Muslim responsible for the formation of the Real Kashmir Football Club, the first ever club from Jammu and Kashmir to compete in any top-flight football league in India. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6497'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/ig2tPrzG4WVSeypRWsQbftjQ5OV.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Aukaat Ke Bahar ((2025))</div>
+                        <div class='fdetails mt-1'>Comedy <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>A small-town boxer enters an elite Delhi college to fulfill his brother's dream. He faces bullying and class discrimination while falling for an ambitious senior student, forcing him to fight for love and dignity. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6498'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://cds2.discoveryftp.net/Hindi Web Series/Bhay The Gaurav Tiwari Mystery (2025)/poster.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Bhay The Gaurav Tiwari Mystery ((2025))</div>
+                        <div class='fdetails mt-1'> <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'> <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6494'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/yszfk2In6I82bQIhrNijsoZkoiz.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>CO-ED ((2025))</div>
+                        <div class='fdetails mt-1'>Comedy, Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Twins Shikha and Nikhil couldn't be more different. But when their all-boys and all-girls schools suddenly go co-ed, the chaos of teenagehood hits them head-on. Now, both must confront new feelings, friendships, and the messy business of growing up together. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6490'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/tE1NUJqw9gV6AVjQ1GTK78LbWJ9.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>The Family Man ((2019))</div>
+                        <div class='fdetails mt-1'>Action & Adventure, Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>The story of a middle-class man who works for a special cell of the National Investigation Agency. While he tries to protect the nation from terrorists, he also has to protect his family from the impact of his secretive, high-pressure, and low paying job. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6464'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/tnX7FsJBDZ6xmS8YuUnz2FLpwGl.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>13th Some Lessons Aren't Taught in Classrooms ((2025))</div>
+                        <div class='fdetails mt-1'>Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>13th tells the story of Ritesh, a successful venture capitalist who reunites with his maverick IIT-JEE mentor, Mohit Tyagi Sir, to help scale his visionary educational institute. The series unfolds against the backdrop of India's most gruelling academic competition and a startup culture fixated on valuations. At its heart, 13th is a deeply nostalgi <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6465'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/desoUeji3c4EDvSsDOoi7OEKH1a.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Do You Wanna Partner ((2025))</div>
+                        <div class='fdetails mt-1'>Comedy, Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Best friends Shikha and Anahita turn entrepreneurs with an exciting craft beer brand, Jugaaro, to stand out in the crowded NCR beer market. However, they face gender discrimination every step of the way. To fight for an equal place in this male dominated sector, they decide to invent a fictitious male partner to help smooth their way. Invariably, t <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6414'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/dsYE7oJoJ9sz93uXbAVHAuynre4.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Search The Naina Murder Case ((2025))</div>
+                        <div class='fdetails mt-1'>Crime, Mystery <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>A veteran cop gets mired in a high-profile murder case when a girl is found dead in a politician's car. With multiple suspects, how will she unmask the killer? <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6412'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/yVs2VKynuvjJMCZGtnQpsXZWsTV.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Janaawar - The Beast Within ((2025))</div>
+                        <div class='fdetails mt-1'>Action & Adventure, Crime, Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>As SI Hemant Kumar explores a missing person's case in the jungle town of Chhattisgarh, he is determined to solve it. Trouble follows when that leads to a string of bodies and a likely serial killer. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6413'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/s1xk9u3XqaFKjcNktDq2EzobPBB.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Kurukshetra ((2025))</div>
+                        <div class='fdetails mt-1'>Action & Adventure, Animation, Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>An epic 18-day battle unfolds through the perspectives of 18 warriors, revealing their inner struggles and ethical challenges during a war between brothers. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6410'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/261dokXdpS1KGIqvW9hiPKx6u6G.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Two Much with Kajol and Twinkle ((2025))</div>
+                        <div class='fdetails mt-1'>Talk <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Two of India’s sharpest women, Kajol and Twinkle, host a talk show that’s fun, unhinged and sneakily insightful - featuring celebrity guests, wild takes, and total chaos. Like the fun table at the party - everyone’s invited. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6403'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/kmGkXXxFmBsza17D3jdYlE4GVZ5.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Special Ops ((2020))</div>
+                        <div class='fdetails mt-1'>Crime, Drama, Mystery <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>The series follows Himmat Singh of Research and Analysis Wing who draws similar patterns in terrorist attacks and is convinced a single person is behind all the attacks. His task force team of five agents living in various parts of the world aim to catch the mastermind. The story is based on an inspiration taken from nineteen years worth of nationa <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6402'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/p4moj0PXeFILF3mNBJywHqmfBm7.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Saare Jahan Se Accha The Silent Guardians ((2025))</div>
+                        <div class='fdetails mt-1'>Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>A resilient Indian spy must defeat his counterpart across the border in a battle of wits and tradecraft to sabotage a nuclear program. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6397'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/hINeNo3c3ycZPlSh8MXqofZLMBw.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Bakaiti ((2025))</div>
+                        <div class='fdetails mt-1'>Comedy, Drama, Family <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Set in old Ghaziabad, this heartwarming series follows the Kataria family grappling with a financial crunch. When Naina is forced to share her room with her younger brother Bharat, sibling tensions rise. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6396'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/wXVttISNv9GkbTCojifhZXeITG.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Andhera ((2025))</div>
+                        <div class='fdetails mt-1'>Drama, Mystery <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>In this visceral tale of urban horror, a fearless cop and a haunted medical student must take on this living darkness to avert impending doom. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6395'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/yOXUBEAHPihOcS54A3JmDQICtEr.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>The Bads of Bollywood ((2025))</div>
+                        <div class='fdetails mt-1'>Action & Adventure, Comedy <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>In this high-stakes drama, an ambitious outsider and his friends navigate the chaotic, larger-than-life, yet uncertain world of Bollywood. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6393'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/69waAUsnOMEQJUZgsuWDycrRGnG.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Hunter - Tootega Nahi Todega ((2023))</div>
+                        <div class='fdetails mt-1'>Action & Adventure, Crime, Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Hunter is an action thriller web series that follows Suniel Shetty as ACP Vikram in his journey to the dark alleys of Mumbai's crime world. A mission to find a missing woman leads him juggling between his past and future. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6385'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/443pEkTNjSY4Y8PjIzJfxSslRYw.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Mitti – Ek Nayi Pehchaan ((2025))</div>
+                        <div class='fdetails mt-1'>Drama, Family <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>"Mitti – Ek Nayi Pehchaan" follows Raghav Sharma’s return to Dol Chhapra, his ancestral village, to fulfill his late grandfather’s vision of modern farming. Leaving behind his life as a creative director in advertising, Raghav confronts village rivalries and emotional ties as he embarks on a profound journey of transformation—from urban pro <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6377'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/82gKEb78UPkYAMjXLSswwVzpCbI.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>The Traitors ((2025))</div>
+                        <div class='fdetails mt-1'>Reality <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Welcome to The Traitors — a ruthless reality show hosted by the enigmatic Karan Johar. Here 20 players will openly betray each other in daily eliminations to compete for a grand prize . Hidden amongst the innocent players are the traitors who are out to murder each night. In this ruthless game, trust is rare and betrayal everywhere. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6376'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/bq3n3KUj9uKujXmXgWLdX0kJdOB.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>The Hunt The Rajiv Gandhi Assassination Case ((2025))</div>
+                        <div class='fdetails mt-1'>Crime, Mystery <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Follows the events leading up to the tragic 1991 assassination of former prime minister Rajiv Gandhi and the intense manhunt that unfolded after , unraveling a complex web of espionage, intelligence failures, shifting allegiances, and the profound human cost involved in the pursuit of justice. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6375'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/7Z6yxgUaiIsOcIrVeuAbDvwIYej.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Good Wife ((2025))</div>
+                        <div class='fdetails mt-1'>Crime, Family, Mystery <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Lawyer-turned-homemaker Tharunika's 16 Years of marriage life and her peaceful world is shattered and is forced to return to the courtroom after her husband, becomes embroiled in a high–profile sex and political corruption scandal. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6372'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/7f6E0EcFcWNWgsUXrKo379iSo4S.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Mistry ((2025))</div>
+                        <div class='fdetails mt-1'>Comedy, Mystery <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Armaan Mistry is a brilliant ex-cop, who can solve the toughest of cases with no qualms. Just one problem: he has extreme OCD. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6364'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/s26q3xclWC8bAybilg4yWlvRT6j.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Lampan ((2024))</div>
+                        <div class='fdetails mt-1'> <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>A young boy navigating the complexities of childhood in a simpler time, as he embarks on a quest for identity and belonging. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6355'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/eM2gQTFRoMAaJ3AjGiB10LZU8n6.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Kerala Crime Files ((2023))</div>
+                        <div class='fdetails mt-1'>Crime, Drama, Mystery <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>A sex worker's mysterious and gruesome murder in a suburban lodge called "Grand Tourist Home" baffles the police as the only lead they have is a fake address. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6351'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/n0IlJt6HYjtivIF8vrW9MR0VUqy.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>First Copy ((2025))</div>
+                        <div class='fdetails mt-1'>Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>In the heart of Mumbai during the 1990s, 'Arif,' a notorious and desperately romantic figure, rises to infamy as the kingpin of film piracy. As he weaves an intricate web of distribution, his audacious exploits attract the attention of law enforcement, Bollywood celebrities, and the criminal underworld, leading to a thrilling cat-and-mouse chase. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6341'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/pdpvnYAG90wPvQ0NVCyRzfTvPuz.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Criminal Justice - A Family Matter ((2025))</div>
+                        <div class='fdetails mt-1'>Crime, Drama, Mystery <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>A unique case falls into Madhav Mishra's lap, and it is neither simple nor straightforward. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6333'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/dIVZCdFpkgH6NIIMFHKP2ym7WLG.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Chhal Kapat - The Deception ((2025))</div>
+                        <div class='fdetails mt-1'>Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>When a famous influencer is found dead during a destination wedding in a remote village, a cynical yet brilliant cop unearths dark secrets, hidden betrayals, and shocking truths, as every guest becomes a suspect in a twisted web of love. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6334'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/3b9x22OZdHBMZeTuOYqJyIYdaJW.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Lafangey - Sapne, Dosti, Duniya ((2025))</div>
+                        <div class='fdetails mt-1'> <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>The season begins with Chatty, Rohan and Kammo trying to figure out what to do next. It's been a while since they graduated; the family has started to taunt them, their romantic relationships are at stake, and life just seems to pass them by without answers. The people are not delusional; they are hardworking and dedicated, but it's just the state  <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6328'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/7U6SBHi4kZPllQe4A0NSfagPyOc.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Touch Me Not ((2025))</div>
+                        <div class='fdetails mt-1'>Drama, Mystery <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>A guy whose touch has supernatural abilities builds a team to solve complex cases, unaware they're being hunted by an enigmatic murderer. <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div><div class='col-xl-4 col-md-4 col-sm-6 mt-3 pe-3'>
+            <a class='text-light' href='/s/view/6314'>
+                <div class='fcard' style='height: 262px;overflow: hidden;'>
+                    <img style='width: 160px; height: 240px;border-radius: 10px; float: left' src='https://ext-img.discoveryftp.net/300/xj8s2epLDDJvEB9kBnTscdm6V0v.jpg' onerror="this.src='/assets/images/blank_poster.png';" >
+                    <div style='margin-left: 170px;'>
+                        <div class='ftitle'>Pyar Paisa Profit ((2025))</div>
+                        <div class='fdetails mt-1'>Drama <br> <span style='color: slategray'> </span></div>
+                        <div class='fdetails mt-1'>Abhijeet, a small-town boy with big dreams, leaves behind Delhi and his modest family for a high-paying job in Mumbai. But between five-star hotels, cutthroat colleagues, and fragile friendships, he learns that survival isn't about playing fair - it's about playing smart. In a city built on ambition, will he lose himself before he finds success? <br> <span style='color: slategray'> </span></div>
+                    </div>
+                </div>
+            </a>
+
+        </div>
+    </div>
+    <br>
+    <br>
+
+    <ul class="pagination justify-content-center">
+        <li class="page-item"><a class="page-link  bg-transparent">Page No: 1 <li class="page-item"><a class="page-link" href="/s/category/Hindi/2">2</a></li>  <li class="page-item"><a class="page-link" href="/s/category/Hindi/14"> Last </a></li> </a> </li> <li class="page-item"><a class="page-link" href="/s/category/Hindi/2">  Next</a> </li>     </ul>
+    <br>
+    <div class="description text-center">
+        <h1 style="color:#fff;font-family: 'Montserrat Light';
+    font-size: 25px;"><a style="color:greenyellow"> HINDI</a> SERIES PAGE <span style="color:greenyellow">1</span>
+        </h1>
+    </div>
+</div>
+
+</div>
+0.016
+</body>
+
+<script type="text/javascript" src="/assets/js/bootstrap.bundle.js?v=2.119"></script>
+<script type="text/javascript" src="/assets/js/custom.js?v=2.119"></script>
+<!--<script type="text/javascript" src="/assets/js/oil.js?v=--><!--"></script>-->
+<script type="text/javascript" src="/assets/js/jquery.ba-throttle-debounce.js?v=2.119"></script>
+
+
+<script>
+
+    </script>
+</html>

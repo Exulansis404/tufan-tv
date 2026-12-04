@@ -1,0 +1,398 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="utf-8" />
+  <meta name="viewport" content="width=device-width,initial-scale=1" />
+  <title>Live TV Player</title>
+  
+  <!-- PWA Manifest -->
+  <link rel="manifest" href="data:application/json;base64,eyJuYW1lIjoiTGl2ZSBUViBQbGF5ZXIiLCJzaG9ydF9uYW1lIjoiVFYgUGxheWVyIiwic3RhcnRfdXJsIjoiLiIsImRpc3BsYXkiOiJzdGFuZGFsb25lIiwiYmFja2dyb3VuZF9jb2xvciI6IiMwMDAwMDAiLCJ0aGVtZV9jb2xvciI6IiNmZjRkNmQiLCJpY29ucyI6W3sic3JjIjoiaHR0cHM6Ly9jZG4uanNkZWxpdnIubmV0L2doL3dlYmNvbXBvbmVudHMvd2ViY29tcG9uZW50c0BnaC1wYWdlcy9hc3NldHMvaWNvbi0xOTIucG5nIiwic2l6ZXMiOiIxOTJ4MTkyIiwidHlwZSI6ImltYWdlL3BuZyJ9XX0=">
+  <meta name="theme-color" content="#ff4d6d">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-status-bar-style" content="black-translucent">
+  <meta name="apple-mobile-web-app-title" content="TV Player">
+  
+  <style>
+    :root{
+      --accent:#ff4d6d;
+      --accent-light:#ff8099;
+      --glass:rgba(255,255,255,0.05);
+      --muted:#bfcbd6;
+    }
+    *{box-sizing:border-box;margin:0;padding:0}
+    body{
+      font-family:"Poppins",Arial,sans-serif;
+      background:url('https://images.unsplash.com/photo-1604079628040-94301bb21b91?auto=format&fit=crop&w=1350&q=80') center/cover no-repeat fixed;
+      color:#fff;overflow-x:hidden;
+    }
+    body::after{
+      content:"";position:fixed;inset:0;background:rgba(0,0,0,0.75);z-index:0;
+    }
+
+    .container{position:relative;z-index:2;max-width:1100px;margin:24px auto;padding:18px;}
+
+    header{
+      display:flex;align-items:center;justify-content:center;
+      font-size:22px;font-weight:600;color:var(--accent);
+      text-shadow:0 0 15px var(--accent-light);margin-bottom:14px;
+    }
+
+    /* Install Button */
+    .install-btn-top{
+      display:flex;
+      align-items:center;
+      justify-content:center;
+      gap:8px;
+      background:linear-gradient(135deg, var(--accent), var(--accent-light));
+      color:#fff;
+      border:none;
+      padding:12px 24px;
+      border-radius:10px;
+      font-weight:600;
+      font-size:14px;
+      cursor:pointer;
+      margin-bottom:16px;
+      width:100%;
+      transition:all 0.3s ease;
+      box-shadow:0 4px 20px rgba(255,77,109,0.3);
+      position:relative;
+      z-index:2;
+    }
+    .install-btn-top:hover{
+      transform:translateY(-2px);
+      box-shadow:0 6px 30px rgba(255,77,109,0.5);
+    }
+    .install-btn-top:active{
+      transform:scale(0.98);
+    }
+    .install-btn-top .icon{font-size:18px;}
+    .install-btn-top.hidden{display:none;}
+
+    /* player */
+    .player-box{
+      background:rgba(0,0,0,0.45);
+      border-radius:14px;overflow:hidden;
+      box-shadow:0 10px 40px rgba(255,77,109,0.25);
+      border:1px solid rgba(255,255,255,0.04);
+    }
+    video{
+      width:100%;height:56vw;max-height:520px;background:#000;display:block;
+    }
+
+    .now-playing{
+      padding:10px 14px;color:#ffe8ee;font-size:15px;
+      display:flex;align-items:center;justify-content:space-between;
+      border-bottom:1px solid rgba(255,255,255,0.04);
+      background:linear-gradient(180deg, rgba(255,255,255,0.03), transparent);
+    }
+    .now-playing .title{font-weight:700;color:var(--accent-light);}
+    .now-playing .sub{font-size:13px;color:var(--muted)}
+
+    /* category section */
+    .section{
+      margin-top:20px;display:none;opacity:0;transform:translateY(10px);
+      transition:opacity .3s ease,transform .3s ease;
+    }
+    .section.active{display:block;opacity:1;transform:translateY(0);}
+    .section h3{
+      font-size:18px;color:var(--accent-light);margin-bottom:12px;
+      text-shadow:0 0 8px rgba(255,77,109,0.25)
+    }
+
+    /* grid layout */
+    .channel-grid{
+      display:grid;
+      grid-template-columns:repeat(auto-fill,minmax(140px,1fr));
+      gap:16px;
+    }
+    .channel{
+      background:linear-gradient(180deg,rgba(255,255,255,0.04),rgba(0,0,0,0.2));
+      border-radius:12px;padding:10px;text-align:center;cursor:pointer;
+      border:1px solid rgba(255,255,255,0.06);
+      transition:all .25s ease;
+      box-shadow:0 4px 12px rgba(0,0,0,0.3);
+    }
+    .channel:hover{
+      transform:translateY(-5px) scale(1.03);
+      border-color:var(--accent);
+      box-shadow:0 10px 25px rgba(255,77,109,0.25);
+    }
+    .channel img{
+      width:90px;height:60px;object-fit:contain;border-radius:8px;
+      margin-bottom:6px;background:#000;
+    }
+    .channel span{
+      display:block;font-size:13px;color:#fff;text-shadow:0 0 4px rgba(0,0,0,0.4);
+    }
+
+    footer{text-align:center;font-size:12px;color:#aaa;margin-top:30px;padding-bottom:30px}
+
+    /* bottom nav */
+    .bottom-nav{
+      position:fixed;left:12px;right:12px;bottom:12px;height:70px;
+      background:linear-gradient(180deg, rgba(30,0,10,0.85), rgba(10,0,0,0.95));
+      border-radius:14px;backdrop-filter:blur(8px);border:1px solid rgba(255,255,255,0.05);
+      display:flex;justify-content:space-around;align-items:center;
+      z-index:50;box-shadow:0 0 25px rgba(255,77,109,0.35);
+    }
+    .nav-btn{
+      color:#ccc;text-align:center;font-size:12px;cursor:pointer;
+      display:flex;flex-direction:column;align-items:center;gap:5px;
+      transition:.2s ease;
+    }
+    .nav-btn.active{color:var(--accent-light);text-shadow:0 0 10px var(--accent-light);}
+    .nav-btn .ico{font-size:22px}
+    .nav-btn .lbl{font-size:12px}
+
+    @media(max-width:700px){
+      video{height:60vw}
+      .channel-grid{grid-template-columns:repeat(auto-fill,minmax(120px,1fr));gap:12px;}
+      .install-btn-top{padding:10px 18px;font-size:13px;}
+    }
+  </style>
+</head>
+<body>
+  <div class="container">
+    <!-- Install Button -->
+    <button class="install-btn-top" id="installBtn">
+      <span class="icon">ð²</span>
+      <span>Install App - Add to Home Screen</span>
+    </button>
+
+    <div class="player-box">
+      <video id="tvplayer" controls playsinline></video>
+      <div class="now-playing">
+        <div>
+          <div style="font-size:13px;color:var(--muted)">Now Playing</div>
+          <div class="title" id="nowPlaying">â</div>
+        </div>
+        <div class="sub" id="nowSub">Ready</div>
+      </div>
+    </div>
+
+    <div id="sectionsContainer"></div>
+  </div>
+
+  <div class="bottom-nav" id="bottomNav"></div>
+
+  <script src="https://cdn.jsdelivr.net/npm/hls.js@latest"></script>
+  <script>
+    const STREAM_URL = "https://5c7b683162943.streamlock.net/live/ngrp:sportsone_all/playlist.m3u8";
+    const channels = {
+      SPORTS: [
+        {name: "T SPORTS", url: 'http://172.19.17.139:8090/hls/tsportshd.m3u8', logo: "images/TSports.jpg"},
+        {name: "PTV SPORTS", url: 'http://172.19.17.139:8090/hls/ptvsportshd.m3u8', logo: "images/ptvsports.png"},
+        {name: "A SPORTS", url: 'http://172.19.17.139:8090/hls/ASportsHD.m3u8', logo: "images/asportse.png"},
+        {name: "STAR SPORTS SELECT", url: 'http://172.19.17.139:8090/hls/StarSportsSelect1HD.m3u8', logo: "images/starsportsselect1.png"},
+        //{name: "STAR SPORTS SELECT 2", url: 'http://172.19.17.139:8090/hls/StarSportsSelect2HD.m3u8', logo: "images/starsportsselect2hd.png"},        
+        {name: "STAR SPORTS 2", url: 'http://172.19.17.139:8090/hls/StarSports2HD.m3u8', logo: "images/starsports2.png"},
+        {name: "STAR SPORTS 1", url: 'http://172.19.17.139:8090/hls/SonyTen5HD.m3u8', logo: "images/starsports1.png"},
+        //{name: "SONY SPORTS 1", url: 'http://172.19.17.139:8090/hls/tensportshd.m3u8', logo: "images/sonysports1.png"},
+        //{name: "SONY SPORTS 2", url: 'http://172.19.17.139:8090/hls/SonyTen1hd.m3u8', logo: "images/sonysports2.png"},        
+        {name: "SONY SPORTS 3", url: 'http://172.19.17.139:8090/hls/SonyTen2hd.m3u8', logo: "images/sonysports3.png"},
+        {name: "SONY SPORTS 5", url: 'http://172.19.17.139:8090/hls/SonyTen3hd.m3u8', logo: "images/sonysports5.png"},  
+        //{name: "TNT SPORTS", url: 'http://172.19.17.139:8090/hls/tntsports2hd.m3u8', logo: "images/tntsports.png"},
+        //{name: "TNT SPORTS", url: 'http://172.19.17.139:8090/hls/tntsports3hd.m3u8', logo: "images/tntsports.png"},
+        //{name: "TNT SPORTS", url: 'http://172.19.17.139:8090/hls/tntsports4hd.m3u8', logo: "images/tntsports.png"},                            
+        {name: "BEIN SPORTS1ENG", url: 'http://172.19.17.139:8090/hls/BeinSports1ENG.m3u8', logo: "images/bein1.png"},
+      ],
+      BANGLA: [
+        {name: "SOMOY TV", url: 'http://172.19.17.139:8090/hls/somoytv.m3u8', logo: "images/somoytv.jpg"},
+        {name: "BTV", url: 'http://172.19.17.139:8090/hls/BTVNationalHD.m3u8', logo: "images/BTV.png"},
+        {name: "JALSHA MOVIES", url: 'http://172.19.17.139:8090/hls/JalshaMoviesHD.m3u8', logo: "images/jalshamovies.png"},
+        //{name: "ZEE BANGLA", url: 'http://172.19.17.139:8090/hls/ZeeBanglaHD.m3u8', logo: "images/zeebangla.png"},
+        {name: "SONY AATH", url: 'http://172.19.17.139:8090/hls/SonyAtth.m3u8', logo: "images/sonyaath.png"},
+        //{name: "ZEE BANGLA CINEMA", url: 'http://172.19.17.139:8090/hls/ZeeBanglaCinemaHD.m3u8', logo: "images/zeebanglacinema.png"},
+        {name: "STAR JALSHA", url: 'http://172.19.17.139:8090/hls/StarJalshaHD.m3u8', logo: "images/starjalsha.png"}
+      ],
+      HINDI: [
+        {name: "SONY HD", url: 'http://172.19.17.139:8090/hls/SonyHD.m3u8', logo: "images/sony.png"},
+        //{name: "ZEE TV HD", url: 'http://172.19.17.139:8090/hls/ZeeTVHD.m3u8', logo: "images/zeetv.png"},
+        //{name: "STAR GOLD", url: 'http://172.19.17.139:8090/hls/StarGoldHD.m3u8', logo: "images/stargoldhd.png"},
+        {name: "COLORS HD", url: 'http://172.19.17.139:8090/hls/ColorsHD.m3u8', logo: "images/colors.png"},
+        {name: "SONY MAX", url: 'http://172.19.17.139:8090/hls/sonymaxhd.m3u8', logo: "images/sonymax.png"},
+        {name: "STAR PLUS", url: 'http://172.19.17.139:8090/hls/StarPlusHD.m3u8', logo: "images/starplus.png"}
+      ],
+      NEWS: [
+        {name: "ALJAZEERA NEWS", url: 'http://172.19.17.139:8090/hls/ALjazeeraNews.m3u8', logo: "images/aljazeranews.png"},
+        {name: "BBC WORLD", url: 'http://172.19.17.139:8090/hls/bbc_world.m3u8', logo: "images/bbcworldnews.png"},
+        //{name: "ATN NEWS", url: 'http://172.19.17.139:8090/hls/AtnNews.m3u8', logo: "images/atnnews.jpg"},
+      ],
+      MUSIC: [
+        {name: "SANGEET BANGLA", url:'http://172.19.17.139:8090/hls/SangeetBangla.m3u8', logo: "images/sangeetbangla.png"},
+        {name: "9XM", url:'http://172.19.17.139:8090/hls/9xm.m3u8', logo: "images/9xm.png"}
+      ],
+      KIDS: [
+        {name: "DISCOVERY KIDS", url: 'http://172.19.17.139:8090/hls/DiscoveryKids.m3u8', logo: "images/discoveryhd.png"},
+        {name: "CARTOON NETWORK", url: 'http://172.19.17.139:8090/hls/CartoonNetworkHD.m3u8', logo: "images/cnhd.png"}
+      ],
+      ENGLISH: [
+        {name: "AND PICTURE", url: 'http://172.19.17.139:8090/hls/AndPictureHD.m3u8', logo: "images/andpic.png"},
+        {name: "STAR MOVIES HD", url: 'http://172.19.17.139:8090/hls/StarMoviesHD.m3u8', logo: "images/star-movies-hd.jpg"},            
+        {name: "DISCOVERY", url: 'http://172.19.17.139:8090/hls/DiscoveryHD.m3u8', logo: "images/discoveryhd.png"}, 
+        {name: " NAT GEO", url: 'http://172.19.17.139:8090/hls/NatGeoWild.m3u8', logo: "images/natgeo.png"},    
+      ]
+    };
+
+    const bottomNav=document.getElementById('bottomNav');
+    const sectionsContainer=document.getElementById('sectionsContainer');
+    const categories=Object.keys(channels).filter(c=>channels[c].length>0);
+
+    categories.forEach(cat=>{
+      const btn=document.createElement('div');
+      btn.className='nav-btn';
+      btn.dataset.cat=cat;
+      btn.innerHTML=`<div class="ico">${iconFor(cat)}</div><div class="lbl">${cat}</div>`;
+      btn.onclick=()=>selectCategory(cat,btn);
+      bottomNav.appendChild(btn);
+
+      const section=document.createElement('div');
+      section.className='section';
+      section.id=cat+"Section";
+      section.innerHTML=`<h3>${cat} Channels</h3><div class="channel-grid" id="${cat}Grid"></div>`;
+      sectionsContainer.appendChild(section);
+
+      channels[cat].forEach(ch=>{
+        const div=document.createElement('div');
+        div.className='channel';
+        div.innerHTML=`<img src="${ch.logo}" alt="${ch.name}"><span>${ch.name}</span>`;
+        
+        div.onclick=()=>{
+          playStream(ch.url);
+          setNowPlaying(ch.name,cat);
+        };
+        section.querySelector('.channel-grid').appendChild(div);
+      });
+    });
+
+    const video=document.getElementById('tvplayer'); let hls;
+    function playStream(url){
+      if(!url)return;
+      if(hls){try{hls.destroy();}catch(e){}}
+      if(Hls.isSupported()){
+        hls=new Hls({maxBufferLength:30});
+        hls.loadSource(url);
+        hls.attachMedia(video);
+        hls.on(Hls.Events.MANIFEST_PARSED,()=>video.play().catch(()=>{}));
+      }else if(video.canPlayType('application/vnd.apple.mpegurl')){
+        video.src=url;video.play().catch(()=>{});
+      }
+    }
+
+    const nowPlayingEl=document.getElementById('nowPlaying');
+    const nowSubEl=document.getElementById('nowSub');
+    function setNowPlaying(name,cat){
+      nowPlayingEl.textContent=name;nowSubEl.textContent=cat;
+    }
+
+    function selectCategory(cat,el){
+      document.querySelectorAll('.nav-btn').forEach(b=>b.classList.remove('active'));
+      el.classList.add('active');
+      document.querySelectorAll('.section').forEach(s=>s.classList.remove('active'));
+      const sec=document.getElementById(cat+"Section");
+      if(sec){sec.classList.add('active');}
+      
+      const first=channels[cat][0];
+      if(first){
+        playStream(first.url);
+        setNowPlaying(first.name,cat);
+      }
+    }
+
+    function iconFor(cat){
+      const map={FIFA: 'â½', SPORTS: 'ð', BANGLA: 'ð§ð©', HINDI: 'ð®ð³', NEWS: 'ðï¸', MUSIC: 'ðµ', KIDS: 'ð§', ENGLISH: 'ð¬'};
+      return map[cat]||'ðº';
+    }
+
+    window.onload=()=>{
+      const firstCat=categories[0];
+      if(firstCat){
+        const el=bottomNav.querySelector(`[data-cat="${firstCat}"]`);
+        selectCategory(firstCat,el);
+      }
+    };
+
+    /* ==================== PWA INSTALL LOGIC ==================== */
+    let deferredPrompt = null;
+    const installBtn = document.getElementById('installBtn');
+
+    // Listen for the beforeinstallprompt event
+    window.addEventListener('beforeinstallprompt', (e) => {
+      e.preventDefault();
+      deferredPrompt = e;
+      installBtn.style.display = 'flex';
+    });
+
+    // Handle Install button click
+    installBtn.addEventListener('click', async () => {
+      if (!deferredPrompt) {
+        showManualInstallGuide();
+        return;
+      }
+      
+      deferredPrompt.prompt();
+      
+      const { outcome } = await deferredPrompt.userChoice;
+      if (outcome === 'accepted') {
+        installBtn.classList.add('hidden');
+        alert('App installed successfully! Check your home screen.');
+      } else {
+        alert('You can install anytime by clicking the Install button again.');
+      }
+      deferredPrompt = null;
+    });
+
+    // Hide button if already installed
+    window.addEventListener('appinstalled', () => {
+      installBtn.classList.add('hidden');
+      deferredPrompt = null;
+      alert('App installed! Open from your home screen.');
+    });
+
+    // Check if already installed or running in standalone
+    if (window.matchMedia('(display-mode: standalone)').matches || 
+        window.navigator.standalone === true) {
+      installBtn.classList.add('hidden');
+    }
+
+    // Manual install guide for iOS/Safari or unsupported browsers
+    function showManualInstallGuide() {
+      const isIOS = /iPad|iPhone|iPod/.test(navigator.userAgent) && !window.MSStream;
+      const isAndroid = /Android/.test(navigator.userAgent);
+      
+      let message = '';
+      if (isIOS) {
+        message = 'ð± Install on iPhone/iPad:\n\n1. Tap the Share button (â¬ï¸) at the bottom\n2. Scroll down and tap "Add to Home Screen"\n3. Tap "Add" in top right\n\nThe app icon will appear on your home screen!';
+      } else if (isAndroid) {
+        message = 'ð± Install on Android:\n\n1. Tap the menu (â®) in Chrome\n2. Tap "Add to Home screen" or "Install app"\n3. Tap "Install"\n\nThe app will be added to your home screen!';
+      } else {
+        message = 'ð± Install this app:\n\nâ¢ Chrome: Click menu (â®) â "Install Live TV Player"\nâ¢ Edge: Click menu (â¯) â Apps â "Install this site as an app"\nâ¢ Safari (Mac): File â Add to Dock\n\nOr press Ctrl+Shift+A in Chrome/Edge.';
+      }
+      
+      alert(message);
+    }
+
+    // Service Worker registration for offline support
+    if ('serviceWorker' in navigator) {
+      const swCode = `
+        self.addEventListener('install', function(e) {
+          self.skipWaiting();
+        });
+        self.addEventListener('activate', function(e) {
+          e.waitUntil(clients.claim());
+        });
+        self.addEventListener('fetch', function(e) {
+          e.respondWith(fetch(e.request).catch(function() {
+            return new Response('You are offline. Please check your connection.');
+          }));
+        });
+      `;
+      const blob = new Blob([swCode], {type: 'application/javascript'});
+      const swUrl = URL.createObjectURL(blob);
+      navigator.serviceWorker.register(swUrl).catch(() => {});
+    }
+  </script>
+</body>
+</html>
+
+

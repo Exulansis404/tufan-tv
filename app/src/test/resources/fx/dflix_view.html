@@ -1,0 +1,551 @@
+
+<meta name="robots" content="noindex,nofollow" />
+<meta name="author" content="Discovery" />
+<meta name="viewport" content="width=device-width, initial-scale=1.0" />
+<link rel="shortcut icon" href="/assets/images/icon.png" type="image/x-icon" />
+<meta name="theme-color" content="#000" media="(prefers-color-scheme: dark)">
+<meta name="mobile-web-app-capable" content="yes">
+<title>DFLIX - Less is more</title>
+<link href="/assets/css/bootstrap.css?v=2.119" rel="stylesheet">
+<link href="/assets/css/custom.css?v=2.119" rel="stylesheet">
+<link href="/assets/plugins/flexslider/flexslider.css?v=2.119" rel="stylesheet">
+<link rel="stylesheet" href="/assets/plugins/montserrat-webfont/style.css?v=2.119">
+<link rel="stylesheet" href="/assets/plugins/fontawesome-free/css/all.min.css?v=2.119">
+<link rel="stylesheet" href="/assets/plugins/sweetalert2/sweetalert2.css?v=2.119">
+<!---<link href='https://fonts.googleapis.com/css?family=Lato:300,400,700,400italic,300italic' rel='stylesheet' type='text/css'>-->
+<link rel="stylesheet" href="/assets/owlcarousel/assets/owl.carousel.min.css">
+<link rel="stylesheet" href="/assets/owlcarousel/assets/owl.theme.default.min.css">
+
+<script src="/assets/js/jquery.min.js?v=3"></script>
+<!---<script src="https://ajax.googleapis.com/ajax/libs/jquery/3.6.3/jquery.min.js"></script>-->
+
+<style>
+    @media all and (min-width: 992px) {
+        body {
+            background: url(https://t-images.discoveryftp.net/media/1080/uimg/defaultbg.jpg?v=2.119) !important;
+            background-repeat: no-repeat;
+            background-size: cover !important;
+            background-attachment: fixed !important;
+        }
+    }
+    @media all and (max-width: 992px) {
+        body {
+        background: url(https://t-images.discoveryftp.net/media/1080/uimg/defaultbg4.jpg?v=2.119) !important;
+        background-repeat: repeat;
+    }}
+</style>
+
+<body><div style="position: relative;z-index: 200;backdrop-filter: blur(5px);-webkit-backdrop-filter: blur(5px);
+    padding: 10px;
+    border-radius: 0px 0 15px 15px;
+    background-color: #8181812b;" class="container-lg">
+    <nav class="navbar navbar-expand-lg navbar-dark shadow-5-strong ">
+        <div class="container-fluid">
+            <button class="navbar-toggler" type="button" data-bs-toggle="collapse"
+                    data-bs-target="#navbarSupportedContent" aria-controls="navbarSupportedContent"
+                    aria-expanded="false" aria-label="Toggle navigation">
+                <span class="navbar-toggler-icon"></span>
+            </button>
+
+            <div class="tubelight">
+                <a style="font-size: 6px"
+                   href="/m"><span>D</span><span>F</span><span>L</span><span>I</span><span>X</span><span> MOVIES</span>
+                </a>
+            </div>
+        </div>
+        <br><div  class="search-container mx-auto d-flex align-items-center justify-content-center mt-5  mt-md-0"><span class="search-block"></span><div class="b">
+				<div class="boxs"><select class="searchselect" name="category" id="category"><option value="m">Movies</option><option value="s">Series</option></select><input class="search-input" type="text" placeholder="Search Here" id="searchbox" name="searchbox" autocomplete="off" required></input><div class="result" style="position: absolute;"></div></div></div>    </nav>
+    <nav class="navbar navbar-expand-lg navbar-dark shadow-5-strong">
+        <div class="container-fluid containercustom">
+            <div class="collapse navbar-collapse " id="navbarSupportedContent">
+                <ul class="navbar-nav  mb-2 mb-lg-0">
+                    <li class='nav-item dropdown'><button id='navbarDropdown' role='button' data-bs-toggle='dropdown' aria-expanded='false'  class='fa-solid fa-angles-down float-end mobiletoggle  align-middle'></button><a class='nav-link' style="color: rgb(103 245 0);" href="/s">Series</a></li>
+                    <li class='nav-item dropdown'><button id='navbarDropdown' role='button' data-bs-toggle='dropdown' aria-expanded='false'  class='fa-solid fa-angles-down float-end mobiletoggle  align-middle'></button><a class='nav-link'>CDS</a><ul class='dropdown-menu' aria-labelledby='navbarDropdown'>
+                                                            <li><a class='dropdown-item' href='http://cdn1.discoveryftp.net'>CDS-1</a></li>
+                                <li><a class='dropdown-item' href='http://cdn2.discoveryftp.net'>CDS-2</a></li>
+                                <li><a class='dropdown-item' href='http://cdn3.discoveryftp.net'>CDS-3</a></li>
+                                <li><a class='dropdown-item' href='http://cdn4.discoveryftp.net'>CDS-4</a></li>
+                                <li><a class='dropdown-item' href='http://cdn5.discoveryftp.net'>CDS-5</a></li>
+                                                    </ul></li>
+                    <li class="nav-item dropdown"><button id="navbarDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false" class="fa-solid fa-angles-down float-end mobiletoggle  align-middle"></button><a class="nav-link">4K</a><ul class="dropdown-menu" aria-labelledby="navbarDropdown">
+                            <li> <a class="dropdown-item" href="/m/uhd/Animation"> Animation</a></li>
+                            <li> <a class="dropdown-item" href="/m/uhd/Bangla"> Bangla</a></li>
+                            <li> <a class="dropdown-item" href="/m/uhd/English"> English</a></li>
+                            <li> <a class="dropdown-item" href="/m/uhd/Hindi"> Hindi</a></li>
+                            <li> <a class="dropdown-item" href="/m/uhd/Others"> Others</a></li>
+                            <li> <a class="dropdown-item" href="/m/uhd/Tamil"> Tamil</a></li>
+                        </ul></li>
+                    <li class='nav-item dropdown'><button id='navbarDropdown' role='button' data-bs-toggle='dropdown' aria-expanded='false'  class='fa-solid fa-angles-down float-end mobiletoggle  align-middle'></button><a class='nav-link'>GENRES</a><ul class='dropdown-menu' aria-labelledby='navbarDropdown'>
+                            <li> <a class='dropdown-item' href="/m/genre/Action"> Action</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/Adventure"> Adventure</a></li>
+
+                            <li> <a class='dropdown-item' href="/m/genre/Comedy"> Comedy</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/Crime"> Crime</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/Documentary"> Documentary</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/Drama"> Drama</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/Family"> Family</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/Fantasy"> Fantasy</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/History"> History</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/Horror"> Horror</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/Music"> Musical</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/Mystery"> Mystery</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/Romance"> Romance</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/Science"> Sci-Fi</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/Thriller"> Thriller</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/Movie">Tv Movie</a> </li>
+                            <li> <a class='dropdown-item' href="/m/genre/War"> War</a></li>
+                            <li> <a class='dropdown-item' href="/m/genre/Western"> Western</a></li>
+                        </ul></li>
+
+                    <li class='nav-item dropdown'><button id='navbarDropdown' role='button' data-bs-toggle='dropdown' aria-expanded='false'  class='fa-solid fa-angles-down float-end mobiletoggle  align-middle'></button><a class='nav-link' href='/m/category/Animation' >Animation</a><ul class='dropdown-menu' aria-labelledby='navbarDropdown'><li><a class='dropdown-item' href='/m/type/Animation/2026'>2026</a></li><li><a class='dropdown-item' href='/m/type/Animation/2025'>2025</a></li><li><a class='dropdown-item' href='/m/type/Animation/2024'>2024</a></li><li><a class='dropdown-item' href='/m/type/Animation/2023'>2023</a></li><li><a class='dropdown-item' href='/m/type/Animation/2022'>2022</a></li><li><a class='dropdown-item' href='/m/type/Animation/2021'>2021</a></li><li><a class='dropdown-item' href='/m/type/Animation/2020'>2020</a></li><li><a class='dropdown-item' href='/m/type/Animation/2019'>2019</a></li><li><a class='dropdown-item' href='/m/type/Animation/2018'>2018</a></li><li><a class='dropdown-item' href='/m/type/Animation/2017'>2017</a></li><li><a class='dropdown-item' href='/m/type/Animation/2016'>2016</a></li><li><a class='dropdown-item' href='/m/type/Animation/2015'>2015</a></li><li><a class='dropdown-item' href='/m/type/Animation/2014'>2014</a></li><li><a class='dropdown-item' href='/m/type/Animation/2013'>2013</a></li><li><a class='dropdown-item' href='/m/type/Animation/2012'>2012</a></li><li><a class='dropdown-item' href='/m/type/Animation/2011'>2011</a></li><li><a class='dropdown-item' href='/m/type/Animation/2010'>2010</a></li><li><a class='dropdown-item' href='/m/type/Animation/2009'>2009</a></li><li><a class='dropdown-item' href='/m/type/Animation/2008'>2008</a></li><li><a class='dropdown-item' href='/m/type/Animation/2007'>2007</a></li><li><a class='dropdown-item' href='/m/type/Animation/2006'>2006</a></li><li><a class='dropdown-item' href='/m/type/Animation/2005'>2005</a></li><li><a class='dropdown-item' href='/m/type/Animation/2004'>2004</a></li><li><a class='dropdown-item' href='/m/type/Animation/2003'>2003</a></li><li><a class='dropdown-item' href='/m/type/Animation/2002'>2002</a></li><li><a class='dropdown-item' href='/m/type/Animation/2001'>2001</a></li><li><a class='dropdown-item' href='/m/type/Animation/2000'>2000</a></li></ul></li><li class='nav-item dropdown'><button id='navbarDropdown' role='button' data-bs-toggle='dropdown' aria-expanded='false'  class='fa-solid fa-angles-down float-end mobiletoggle  align-middle'></button><a class='nav-link' href='/m/category/Bangla' >Bangla</a><ul class='dropdown-menu' aria-labelledby='navbarDropdown'><li><a class='dropdown-item' href='/m/type/Bangla/2026'>2026</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2025'>2025</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2024'>2024</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2023'>2023</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2022'>2022</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2021'>2021</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2020'>2020</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2019'>2019</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2018'>2018</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2017'>2017</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2016'>2016</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2015'>2015</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2014'>2014</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2013'>2013</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2012'>2012</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2011'>2011</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2010'>2010</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2009'>2009</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2008'>2008</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2007'>2007</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2006'>2006</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2005'>2005</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2004'>2004</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2003'>2003</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2002'>2002</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2001'>2001</a></li><li><a class='dropdown-item' href='/m/type/Bangla/2000'>2000</a></li></ul></li><li class='nav-item dropdown'><button id='navbarDropdown' role='button' data-bs-toggle='dropdown' aria-expanded='false'  class='fa-solid fa-angles-down float-end mobiletoggle  align-middle'></button><a class='nav-link' href='/m/category/English' >English</a><ul class='dropdown-menu' aria-labelledby='navbarDropdown'><li><a class='dropdown-item' href='/m/type/English/2026'>2026</a></li><li><a class='dropdown-item' href='/m/type/English/2025'>2025</a></li><li><a class='dropdown-item' href='/m/type/English/2024'>2024</a></li><li><a class='dropdown-item' href='/m/type/English/2023'>2023</a></li><li><a class='dropdown-item' href='/m/type/English/2022'>2022</a></li><li><a class='dropdown-item' href='/m/type/English/2021'>2021</a></li><li><a class='dropdown-item' href='/m/type/English/2020'>2020</a></li><li><a class='dropdown-item' href='/m/type/English/2019'>2019</a></li><li><a class='dropdown-item' href='/m/type/English/2018'>2018</a></li><li><a class='dropdown-item' href='/m/type/English/2017'>2017</a></li><li><a class='dropdown-item' href='/m/type/English/2016'>2016</a></li><li><a class='dropdown-item' href='/m/type/English/2015'>2015</a></li><li><a class='dropdown-item' href='/m/type/English/2014'>2014</a></li><li><a class='dropdown-item' href='/m/type/English/2013'>2013</a></li><li><a class='dropdown-item' href='/m/type/English/2012'>2012</a></li><li><a class='dropdown-item' href='/m/type/English/2011'>2011</a></li><li><a class='dropdown-item' href='/m/type/English/2010'>2010</a></li><li><a class='dropdown-item' href='/m/type/English/2009'>2009</a></li><li><a class='dropdown-item' href='/m/type/English/2008'>2008</a></li><li><a class='dropdown-item' href='/m/type/English/2007'>2007</a></li><li><a class='dropdown-item' href='/m/type/English/2006'>2006</a></li><li><a class='dropdown-item' href='/m/type/English/2005'>2005</a></li><li><a class='dropdown-item' href='/m/type/English/2004'>2004</a></li><li><a class='dropdown-item' href='/m/type/English/2003'>2003</a></li><li><a class='dropdown-item' href='/m/type/English/2002'>2002</a></li><li><a class='dropdown-item' href='/m/type/English/2001'>2001</a></li><li><a class='dropdown-item' href='/m/type/English/2000'>2000</a></li></ul></li><li class='nav-item dropdown'><button id='navbarDropdown' role='button' data-bs-toggle='dropdown' aria-expanded='false'  class='fa-solid fa-angles-down float-end mobiletoggle  align-middle'></button><a class='nav-link' href='/m/category/Hindi' >Hindi</a><ul class='dropdown-menu' aria-labelledby='navbarDropdown'><li><a class='dropdown-item' href='/m/type/Hindi/2026'>2026</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2025'>2025</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2024'>2024</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2023'>2023</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2022'>2022</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2021'>2021</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2020'>2020</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2019'>2019</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2018'>2018</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2017'>2017</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2016'>2016</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2015'>2015</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2014'>2014</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2013'>2013</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2012'>2012</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2011'>2011</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2010'>2010</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2009'>2009</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2008'>2008</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2007'>2007</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2006'>2006</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2005'>2005</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2004'>2004</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2003'>2003</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2002'>2002</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2001'>2001</a></li><li><a class='dropdown-item' href='/m/type/Hindi/2000'>2000</a></li><li><a class='dropdown-item' href='/m/type/Hindi/1900'>1900</a></li></ul></li><li class='nav-item dropdown'><button id='navbarDropdown' role='button' data-bs-toggle='dropdown' aria-expanded='false'  class='fa-solid fa-angles-down float-end mobiletoggle  align-middle'></button><a class='nav-link' href='/m/category/Others' >Others</a><ul class='dropdown-menu' aria-labelledby='navbarDropdown'><li><a class='dropdown-item' href='/m/type/Others/2026'>2026</a></li><li><a class='dropdown-item' href='/m/type/Others/2025'>2025</a></li><li><a class='dropdown-item' href='/m/type/Others/2024'>2024</a></li><li><a class='dropdown-item' href='/m/type/Others/2023'>2023</a></li><li><a class='dropdown-item' href='/m/type/Others/2022'>2022</a></li><li><a class='dropdown-item' href='/m/type/Others/2021'>2021</a></li><li><a class='dropdown-item' href='/m/type/Others/2020'>2020</a></li><li><a class='dropdown-item' href='/m/type/Others/2019'>2019</a></li><li><a class='dropdown-item' href='/m/type/Others/2018'>2018</a></li><li><a class='dropdown-item' href='/m/type/Others/2017'>2017</a></li><li><a class='dropdown-item' href='/m/type/Others/2016'>2016</a></li><li><a class='dropdown-item' href='/m/type/Others/2015'>2015</a></li><li><a class='dropdown-item' href='/m/type/Others/2014'>2014</a></li><li><a class='dropdown-item' href='/m/type/Others/2013'>2013</a></li><li><a class='dropdown-item' href='/m/type/Others/2012'>2012</a></li><li><a class='dropdown-item' href='/m/type/Others/2011'>2011</a></li><li><a class='dropdown-item' href='/m/type/Others/2010'>2010</a></li><li><a class='dropdown-item' href='/m/type/Others/2009'>2009</a></li><li><a class='dropdown-item' href='/m/type/Others/2008'>2008</a></li><li><a class='dropdown-item' href='/m/type/Others/2007'>2007</a></li><li><a class='dropdown-item' href='/m/type/Others/2006'>2006</a></li><li><a class='dropdown-item' href='/m/type/Others/2005'>2005</a></li><li><a class='dropdown-item' href='/m/type/Others/2004'>2004</a></li><li><a class='dropdown-item' href='/m/type/Others/2003'>2003</a></li><li><a class='dropdown-item' href='/m/type/Others/2002'>2002</a></li><li><a class='dropdown-item' href='/m/type/Others/2001'>2001</a></li><li><a class='dropdown-item' href='/m/type/Others/2000'>2000</a></li></ul></li><li class='nav-item dropdown'><button id='navbarDropdown' role='button' data-bs-toggle='dropdown' aria-expanded='false'  class='fa-solid fa-angles-down float-end mobiletoggle  align-middle'></button><a class='nav-link' href='/m/category/Tamil' >Tamil</a><ul class='dropdown-menu' aria-labelledby='navbarDropdown'><li><a class='dropdown-item' href='/m/type/Tamil/2026'>2026</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2025'>2025</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2024'>2024</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2023'>2023</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2022'>2022</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2021'>2021</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2020'>2020</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2019'>2019</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2018'>2018</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2017'>2017</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2016'>2016</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2015'>2015</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2014'>2014</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2013'>2013</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2012'>2012</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2011'>2011</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2010'>2010</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2009'>2009</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2008'>2008</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2007'>2007</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2006'>2006</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2005'>2005</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2004'>2004</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2003'>2003</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2002'>2002</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2001'>2001</a></li><li><a class='dropdown-item' href='/m/type/Tamil/2000'>2000</a></li></ul></li>                    <li class="nav-item dropdown"><button id="navbarDropdown" role="button" data-bs-toggle="dropdown" aria-expanded="false" class="fa-solid fa-angles-down float-end mobiletoggle  align-middle"></button><a class="nav-link">DUAL</a><ul class="dropdown-menu" aria-labelledby="navbarDropdown">
+                            <li> <a class="dropdown-item" href="/m/dual/Animation"> Animation</a></li>
+                            <li> <a class="dropdown-item" href="/m/dual/Bangla"> Bangla</a></li>
+                            <li> <a class="dropdown-item" href="/m/dual/English"> English</a></li>
+                            <li> <a class="dropdown-item" href="/m/dual/Hindi"> Hindi</a></li>
+                            <li> <a class="dropdown-item" href="/m/dual/Others"> Others</a></li>
+                            <li> <a class="dropdown-item" href="/m/dual/Tamil"> Tamil</a></li>
+                        </ul></li>
+                    <li class='nav-item dropdown'><button id='navbarDropdown' role='button' data-bs-toggle='dropdown' aria-expanded='false'  class='fa-solid fa-angles-down float-end mobiletoggle  align-middle'></button><a class='nav-link'  >Language</a><ul class='dropdown-menu' aria-labelledby='navbarDropdown'>
+                            <li> <a class='dropdown-item' href="/m/lan/Afrikaans">Afrikaans</a></li><li> <a class='dropdown-item' href="/m/lan/Akan">Akan</a></li><li> <a class='dropdown-item' href="/m/lan/Amharic">Amharic</a></li><li> <a class='dropdown-item' href="/m/lan/Arabic">Arabic</a></li><li> <a class='dropdown-item' href="/m/lan/Assamese">Assamese</a></li><li> <a class='dropdown-item' href="/m/lan/Basque">Basque</a></li><li> <a class='dropdown-item' href="/m/lan/Bengali">Bengali</a></li><li> <a class='dropdown-item' href="/m/lan/Bulgarian">Bulgarian</a></li><li> <a class='dropdown-item' href="/m/lan/Burmese">Burmese</a></li><li> <a class='dropdown-item' href="/m/lan/Cantonese">Cantonese</a></li><li> <a class='dropdown-item' href="/m/lan/Catalan">Catalan</a></li><li> <a class='dropdown-item' href="/m/lan/Croatian">Croatian</a></li><li> <a class='dropdown-item' href="/m/lan/Czech">Czech</a></li><li> <a class='dropdown-item' href="/m/lan/Danish">Danish</a></li><li> <a class='dropdown-item' href="/m/lan/Dutch">Dutch</a></li><li> <a class='dropdown-item' href="/m/lan/Dzongkha">Dzongkha</a></li><li> <a class='dropdown-item' href="/m/lan/English">English</a></li><li> <a class='dropdown-item' href="/m/lan/Estonian">Estonian</a></li><li> <a class='dropdown-item' href="/m/lan/Finnish">Finnish</a></li><li> <a class='dropdown-item' href="/m/lan/French">French</a></li><li> <a class='dropdown-item' href="/m/lan/Galician">Galician</a></li><li> <a class='dropdown-item' href="/m/lan/Ganda">Ganda</a></li><li> <a class='dropdown-item' href="/m/lan/Georgian">Georgian</a></li><li> <a class='dropdown-item' href="/m/lan/German">German</a></li><li> <a class='dropdown-item' href="/m/lan/Greek">Greek</a></li><li> <a class='dropdown-item' href="/m/lan/Gujarati">Gujarati</a></li><li> <a class='dropdown-item' href="/m/lan/Hebrew">Hebrew</a></li><li> <a class='dropdown-item' href="/m/lan/Hindi">Hindi</a></li><li> <a class='dropdown-item' href="/m/lan/Hungarian">Hungarian</a></li><li> <a class='dropdown-item' href="/m/lan/Icelandic">Icelandic</a></li><li> <a class='dropdown-item' href="/m/lan/Indonesian">Indonesian</a></li><li> <a class='dropdown-item' href="/m/lan/Irish">Irish</a></li><li> <a class='dropdown-item' href="/m/lan/Italian">Italian</a></li><li> <a class='dropdown-item' href="/m/lan/Japanese">Japanese</a></li><li> <a class='dropdown-item' href="/m/lan/Kannada">Kannada</a></li><li> <a class='dropdown-item' href="/m/lan/Kashmiri">Kashmiri</a></li><li> <a class='dropdown-item' href="/m/lan/Khmer">Khmer</a></li><li> <a class='dropdown-item' href="/m/lan/Korean">Korean</a></li><li> <a class='dropdown-item' href="/m/lan/Kurdish">Kurdish</a></li><li> <a class='dropdown-item' href="/m/lan/Latin">Latin</a></li><li> <a class='dropdown-item' href="/m/lan/Latvian">Latvian</a></li><li> <a class='dropdown-item' href="/m/lan/Lithuanian">Lithuanian</a></li><li> <a class='dropdown-item' href="/m/lan/Macedonian">Macedonian</a></li><li> <a class='dropdown-item' href="/m/lan/Malay">Malay</a></li><li> <a class='dropdown-item' href="/m/lan/Malayalam">Malayalam</a></li><li> <a class='dropdown-item' href="/m/lan/Maltese">Maltese</a></li><li> <a class='dropdown-item' href="/m/lan/Mandarin">Mandarin</a></li><li> <a class='dropdown-item' href="/m/lan/Marathi">Marathi</a></li><li> <a class='dropdown-item' href="/m/lan/Mongolian">Mongolian</a></li><li> <a class='dropdown-item' href="/m/lan/Nepali">Nepali</a></li><li> <a class='dropdown-item' href="/m/lan/No Language">No Language</a></li><li> <a class='dropdown-item' href="/m/lan/Norwegian">Norwegian</a></li><li> <a class='dropdown-item' href="/m/lan/Norwegian Bokmål">Norwegian Bokmål</a></li><li> <a class='dropdown-item' href="/m/lan/Oriya">Oriya</a></li><li> <a class='dropdown-item' href="/m/lan/Ossetian">Ossetian</a></li><li> <a class='dropdown-item' href="/m/lan/Persian">Persian</a></li><li> <a class='dropdown-item' href="/m/lan/Polish">Polish</a></li><li> <a class='dropdown-item' href="/m/lan/Portuguese">Portuguese</a></li><li> <a class='dropdown-item' href="/m/lan/Punjabi">Punjabi</a></li><li> <a class='dropdown-item' href="/m/lan/Pushto">Pushto</a></li><li> <a class='dropdown-item' href="/m/lan/Romanian">Romanian</a></li><li> <a class='dropdown-item' href="/m/lan/Russian">Russian</a></li><li> <a class='dropdown-item' href="/m/lan/Serbian">Serbian</a></li><li> <a class='dropdown-item' href="/m/lan/Serbo-Croatian">Serbo-Croatian</a></li><li> <a class='dropdown-item' href="/m/lan/Sinhalese">Sinhalese</a></li><li> <a class='dropdown-item' href="/m/lan/Slovak">Slovak</a></li><li> <a class='dropdown-item' href="/m/lan/Slovenian">Slovenian</a></li><li> <a class='dropdown-item' href="/m/lan/Sotho">Sotho</a></li><li> <a class='dropdown-item' href="/m/lan/Spanish">Spanish</a></li><li> <a class='dropdown-item' href="/m/lan/Swahili">Swahili</a></li><li> <a class='dropdown-item' href="/m/lan/Swedish">Swedish</a></li><li> <a class='dropdown-item' href="/m/lan/Tagalog">Tagalog</a></li><li> <a class='dropdown-item' href="/m/lan/Tamil">Tamil</a></li><li> <a class='dropdown-item' href="/m/lan/Telugu">Telugu</a></li><li> <a class='dropdown-item' href="/m/lan/Thai">Thai</a></li><li> <a class='dropdown-item' href="/m/lan/Tibetan">Tibetan</a></li><li> <a class='dropdown-item' href="/m/lan/Turkish">Turkish</a></li><li> <a class='dropdown-item' href="/m/lan/Ukrainian">Ukrainian</a></li><li> <a class='dropdown-item' href="/m/lan/Urdu">Urdu</a></li><li> <a class='dropdown-item' href="/m/lan/Vietnamese">Vietnamese</a></li><li> <a class='dropdown-item' href="/m/lan/Wolof">Wolof</a></li><li> <a class='dropdown-item' href="/m/lan/Yiddish">Yiddish</a></li><li> <a class='dropdown-item' href="/m/lan/Yoruba">Yoruba</a></li><li> <a class='dropdown-item' href="/m/lan/Zulu">Zulu</a></li>                        </ul></li>
+                </ul>
+
+            </div>
+        </div>
+    </nav>
+</div>
+<link href="/assets/css/view.css?v=2.119" rel="stylesheet"/>
+<style>
+    .movie-detail-banner img {
+        width: 100%;
+        height: auto;
+    }
+    .movie-detail-banner {
+        width: auto;
+    }
+    div, p {margin: 0;padding: 0;}
+    img {border: 0;}
+    a {text-decoration: none !important;}
+    *:focus {outline: 0;}
+    #movie-related p {font-weight: bold;font-size: 16px;text-shadow: 0 2px 2px rgba(0, 0, 0, .4);text-align: left;margin-bottom: 5px;margin-left: 20px;color: #fff;}
+    #movie-related img {width: 92px;height: 138px;}
+    #movie-related a {border: 4px solid #fff;margin-bottom: 20px;border-radius: 3px;float: left;-webkit-border-radius: 3px;-moz-border-radius: 3px;transition: border .15s ease-in-out;-moz-transition: border .15s ease-in-out;-webkit-transition: border .15s ease-in-out;}
+    #movie-related a {margin-left: 20px;}
+    .non-touch #movie-related a:hover {border: 4px solid #6ac045;}
+</style>
+<div style="overflow: hidden; background-color: #242424d4;background-size: cover !important;border-radius: 20px;background: linear-gradient(0deg, rgba(2,0,36,1) 0%, rgb(18 17 17 / 65%) 35%, rgb(255 255 255 / 22%) 100%);background-image: url(https://ext-img.discoveryftp.net/300//zpHTOdRl7GEPqFsDGqsN6Hi9Ylt.jpg);" class="container mt-5">
+    <div class="row" style="background-color: #000000a8;backdrop-filter: blur(7px);-webkit-backdrop-filter: blur(5px); ">
+        <section class="movie-detail">
+            <div class="container">
+                <div class="row pb-3">
+                    <div class="col-md-3">
+                        <figure class="movie-detail-banner">
+                            <img src="https://images1.discoveryftp.net/media/1080/Movies/Tamil/2026/Jailer 2/poster.jpg" onerror="this.src='/assets/images/blank_poster.png';">
+                                                                                                            </figure>
+                    </div>
+                    <div class="col-md-6">
+                        <div class="movie-detail-content p-3 mt-3">
+                            <h3>
+                                Jailer 2                            </h3>
+                            <div class="meta-wrapper mt-3">
+                                <div class="badge-wrapper">
+                                    <div class="badge badge-outline">ஜெயிலர் 2</div>
+                                    <div class="badge badge-fill"></div>
+                                                                                <div class="badge badge-fill">1080P  DUAL | 11.95 GB</div>
+                                                                        </div>
+                            </div>
+                            <p class="badge-genr mt-0">
+                            <div class="ganre-wrapper">    <a href="/m/genre/Action">Action,</a><a href="/m/genre/Comedy">Comedy</a>                            </div>
+                            </p>							<p class="storyline mt-4">
+                                When a dangerous syndicate expands its reach to threaten his family's peace, retired jailer Tiger Muthuvel Pandian goes undercover as a driver. Operating from the shadows, he takes on ruthless new enemies to protect his home......
+                                                            </p>
+                            <table class="table mt-3 mb-3">
+                                <tbody>
+                                <tr>
+                                    <td class="text-center view-button" style="border-bottom-width: 0px;border-top-width: 1px;">
+                                        <div class="row">
+
+                                            <div class="col force-center">
+                                                <a class="ms-3 test" href="http://cdn1.discoveryftp.net/Movies/Tamil/2026/Jailer 2" }" title="Browse In CDN"><i style="font-size: 2em;" class="fas fa-folder"></i> Browse</a>
+                                            </div>
+                                            <div class="col force-center">
+                                                <a class="ms-3 test" href="https://www.imdb.com/find/?q=Jailer 2" title="Search In IMDB"><i style="font-size: 2em;" class="fab fa-imdb"></i> Search</a>
+                                            </div>
+                                            <div class="col force-center"> <a class="ms-3 test" href="/m/report/31525" onclick="return confirm('Are you sure This Movie Contains Adult Footage ? Your request will be logged if yo do false report you will get penalty otherwise you will be rewarded in future ')" title="Report Adult Content"><i style="font-size: 2em;" class="fa-solid fa-triangle-exclamation"></i>Report</a></div>                                        </div>
+                                    </td>
+                                </tr>
+                                </tbody>
+                            </table>
+                        </div>
+                    </div>
+                    <div class="col-md-3">
+                                                <div class="row mt-3">
+                            <div class="col-md-12">
+                                <div class="mt-3">
+                                    <a href="/m/playlist/36797" class="btn"> <span>Stream</span>
+                                        <ion-icon name="download-outline" role="img" class="md hydrated" aria-label="download outline"></ion-icon>
+                                    </a>
+                                </div>
+                            </div>
+                            <div class="col-md-12">
+                                <div class="mt-3">
+                                                                        <a href="/m/play/36797" class="btn"> <span>WEB Play</span>
+                                        <ion-icon name="download-outline" role="img" class="md hydrated" aria-label="download outline"></ion-icon>
+                                    </a>
+                                                                    </div>
+                            </div>
+
+                            <div class="col-md-12">
+                                <div class="mt-3">
+
+                                    <a title="Jailer-2.2026.HQ.1080p.HDRip.Hindi-Tamil.ORG.HC-ESub.x264.mkv" href="https://cdn1.discoveryftp.net/Movies/Tamil/2026/Jailer 2/Jailer-2.2026.HQ.1080p.HDRip.Hindi-Tamil.ORG.HC-ESub.x264.mkv" class="btn">
+                                        <span>Download</span>
+                                        <ion-icon name="download-outline" role="img" class="md hydrated" aria-label="download outline"></ion-icon>
+                                    </a>
+                                </div>
+                            </div>
+                        </div>
+                    </div>
+        </section>
+    </div>
+</div>
+    <div style="border-radius: 0px 0 15px 15px; background-color: #242424d4;border-radius: 20px;background: linear-gradient(0deg, rgba(2,0,36,1) 0%, rgb(18 17 17 / 65%) 35%, rgb(255 255 255 / 22%) 100%);
+    backdrop-filter: blur(5px);-webkit-backdrop-filter: blur(5px);" class="container mt-5 p-5">
+
+    <h2 class="mb-3">Cast And Crew</h2>
+    <div id="team-slider" class="carousel slide">
+        <div class="carousel-inner">
+                            <div class="carousel-item active">
+                    <div class="row">
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/91555">
+                                    <img src="https://ext-img.discoveryftp.net/300//cQBcrXqcQPfXOQfNfgO3slJM2xi.jpg" class="img-fluid" style="border-radius: 10px" alt="Rajinikanth"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Rajinikanth</p>
+                                <p class="text-center mt-0  text-white small">'Tiger' Muthuvel Pandian</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/82732">
+                                    <img src="https://ext-img.discoveryftp.net/300//44csAeBmz9bxVErUOaoyV0gUWhn.jpg" class="img-fluid" style="border-radius: 10px" alt="Mohanlal"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Mohanlal</p>
+                                <p class="text-center mt-0  text-white small">Mathew</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/85450">
+                                    <img src="https://ext-img.discoveryftp.net/300//4z8c5YAe0TCkEZNHXWlKxNTD8sV.jpg" class="img-fluid" style="border-radius: 10px" alt="Mithun Chakraborty"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Mithun Chakraborty</p>
+                                <p class="text-center mt-0  text-white small">Champaklal Chaubey</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1123766">
+                                    <img src="https://ext-img.discoveryftp.net/300//a3HWdfCAbplrvoMNEJCjnkbqqOo.jpg" class="img-fluid" style="border-radius: 10px" alt="Vijay Sethupathi"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Vijay Sethupathi</p>
+                                <p class="text-center mt-0  text-white small">Self - Police Officer</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/930731">
+                                    <img src="https://ext-img.discoveryftp.net/300//2FUs0wmR3eHBd8g4GVbCmhkUzeI.jpg" class="img-fluid" style="border-radius: 10px" alt="Suraj Venjaramoodu"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Suraj Venjaramoodu</p>
+                                <p class="text-center mt-0  text-white small">Dileep</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/35068">
+                                    <img src="https://ext-img.discoveryftp.net/300//anMmmqKY11jcm0UnSSakfNOSCyB.jpg" class="img-fluid" style="border-radius: 10px" alt="Vidya Balan"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Vidya Balan</p>
+                                <p class="text-center mt-0  text-white small">Kantha Kalpak</p>
+                            </div>
+                                            </div>
+                </div>
+                                <div class="carousel-item ">
+                    <div class="row">
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/141701">
+                                    <img src="https://ext-img.discoveryftp.net/300//7Ex7OHhtotLXOAza1VOcUplPb7O.jpg" class="img-fluid" style="border-radius: 10px" alt="Ramya Krishnan"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Ramya Krishnan</p>
+                                <p class="text-center mt-0  text-white small">Vijayalakshmi 'Viji' Pandian</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1540764">
+                                    <img src="https://ext-img.discoveryftp.net/300//lTNb5POaftGHXzgN9aIegcehh89.jpg" class="img-fluid" style="border-radius: 10px" alt="Yogi Babu"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Yogi Babu</p>
+                                <p class="text-center mt-0  text-white small">Vimal</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/2298643">
+                                    <img src="https://ext-img.discoveryftp.net/300//reEowrr3Gw4vKFfVUOhIT4EM4Es.jpg" class="img-fluid" style="border-radius: 10px" alt="Hakeem Shajahan"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Hakeem Shajahan</p>
+                                <p class="text-center mt-0  text-white small">Sharva Kalpak</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1088431">
+                                    <img src="https://ext-img.discoveryftp.net/300//TDjD3RpKSgbwSApdpPhFXRtwf8.jpg" class="img-fluid" style="border-radius: 10px" alt="Poorna"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Poorna</p>
+                                <p class="text-center mt-0  text-white small">Dancer in the song "Ala Bolelo"</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1128068">
+                                    <img src="https://ext-img.discoveryftp.net/300//ixK5bTpLOIXc8oJVE1IVMzcJrB2.jpg" class="img-fluid" style="border-radius: 10px" alt="Bagavathi Perumal"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Bagavathi Perumal</p>
+                                <p class="text-center mt-0  text-white small">Bhaskar</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/86014">
+                                    <img src="https://ext-img.discoveryftp.net/300//1UNJypgEyuihUW2avLLVYj76jie.jpg" class="img-fluid" style="border-radius: 10px" alt="Jackie Shroff"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Jackie Shroff</p>
+                                <p class="text-center mt-0  text-white small">Kamdev</p>
+                            </div>
+                                            </div>
+                </div>
+                                <div class="carousel-item ">
+                    <div class="row">
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/2024271">
+                                    <img src="https://ext-img.discoveryftp.net/300//gG4UerKLj8YTrWypCoQM77fLFrs.jpg" class="img-fluid" style="border-radius: 10px" alt="Sheela Rajkumar"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Sheela Rajkumar</p>
+                                <p class="text-center mt-0  text-white small">Inspector Chidambaram's Daughter</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1429047">
+                                    <img src="https://ext-img.discoveryftp.net/300//rUjCPYP3BtgO6MKNquikzLHLzym.jpg" class="img-fluid" style="border-radius: 10px" alt="Vinayakan"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Vinayakan</p>
+                                <p class="text-center mt-0  text-white small">Varman</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/292250">
+                                    <img src="https://ext-img.discoveryftp.net/300//fRd4pnSnds4MR75x0cxlnSijwPD.jpg" class="img-fluid" style="border-radius: 10px" alt="S. J. Suryah"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">S. J. Suryah</p>
+                                <p class="text-center mt-0  text-white small">Bodhi Kalpak</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1488785">
+                                    <img src="https://ext-img.discoveryftp.net/300//fa3aJZHc2ikfJTNctf5fQu8rO1s.jpg" class="img-fluid" style="border-radius: 10px" alt="Nora Fatehi"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Nora Fatehi</p>
+                                <p class="text-center mt-0  text-white small">Dancer in the song "Bindaas"</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/78749">
+                                    <img src="https://ext-img.discoveryftp.net/300//upKrdABAMK7jZevWAoPYI24iKlR.jpg" class="img-fluid" style="border-radius: 10px" alt="Hrithik Roshan"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Hrithik Roshan</p>
+                                <p class="text-center mt-0  text-white small">Roddy</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/591095">
+                                    <img src="https://ext-img.discoveryftp.net/300//vN0cHxgDIE5DKUeL2F0nmIhTIoZ.jpg" class="img-fluid" style="border-radius: 10px" alt="Kottayam Nazeer"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Kottayam Nazeer</p>
+                                <p class="text-center mt-0  text-white small">Ameer</p>
+                            </div>
+                                            </div>
+                </div>
+                                <div class="carousel-item ">
+                    <div class="row">
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1620960">
+                                    <img src="https://ext-img.discoveryftp.net/300//n7Z4ezEpDvhG3NyeYN9K1ULjVdW.jpg" class="img-fluid" style="border-radius: 10px" alt="Sujith Sankar"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Sujith Sankar</p>
+                                <p class="text-center mt-0  text-white small">Mukund</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1251828">
+                                    <img src="https://ext-img.discoveryftp.net/300//9E0kA4rwjmpi3kkQHqN98XLVgqW.jpg" class="img-fluid" style="border-radius: 10px" alt="Mirnaa"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Mirnaa</p>
+                                <p class="text-center mt-0  text-white small">Shwetha Arjun</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1825223">
+                                    <img src="https://ext-img.discoveryftp.net/300//6dJG4WqnAWuzdpfT1C7xerKvKxe.jpg" class="img-fluid" style="border-radius: 10px" alt="Anna Reshma Rajan"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Anna Reshma Rajan</p>
+                                <p class="text-center mt-0  text-white small">Dileep's Wife</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1489945">
+                                    <img src="https://ext-img.discoveryftp.net/300//mKRBlyR34cK6grx8G1gr9YXlaZR.jpg" class="img-fluid" style="border-radius: 10px" alt="Ramachandran Durairaj"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Ramachandran Durairaj</p>
+                                <p class="text-center mt-0  text-white small">Durai</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/583960">
+                                    <img src="https://ext-img.discoveryftp.net/300//jE3oslL16GYDBjmER7zkdeTVyK8.jpg" class="img-fluid" style="border-radius: 10px" alt="Namo Narayanan"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Namo Narayanan</p>
+                                <p class="text-center mt-0  text-white small">Murthy</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1162629">
+                                    <img src="https://ext-img.discoveryftp.net/300//qgamc1v6ROT3zn6bSMs2vS6U7ht.jpg" class="img-fluid" style="border-radius: 10px" alt="Sunil Sukhada"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Sunil Sukhada</p>
+                                <p class="text-center mt-0  text-white small">Benjamin</p>
+                            </div>
+                                            </div>
+                </div>
+                                <div class="carousel-item ">
+                    <div class="row">
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/142335">
+                                    <img src="https://ext-img.discoveryftp.net/300//vFELR5TiBfc6LkLvI5kC5lpEnHv.jpg" class="img-fluid" style="border-radius: 10px" alt="Upendra Limaye"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Upendra Limaye</p>
+                                <p class="text-center mt-0  text-white small">Champa</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/2707478">
+                                    <img src="https://ext-img.discoveryftp.net/300//iEDADAY9DWoaParLoCLhMsUlhZn.jpg" class="img-fluid" style="border-radius: 10px" alt="Apeksha Porwal"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Apeksha Porwal</p>
+                                <p class="text-center mt-0  text-white small">Roddy's henchwomen</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1529105">
+                                    <img src="https://ext-img.discoveryftp.net/300//bnKqppKcRxSiEPiq2Fmbriibf5N.jpg" class="img-fluid" style="border-radius: 10px" alt="Jatin Sarna"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Jatin Sarna</p>
+                                <p class="text-center mt-0  text-white small">Ved Kalpak</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1343007">
+                                    <img src="https://ext-img.discoveryftp.net/300//aOQ6tjRLjMReW8Pig9PjJaudl5b.jpg" class="img-fluid" style="border-radius: 10px" alt="Shivaraj Kumar"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Shivaraj Kumar</p>
+                                <p class="text-center mt-0  text-white small">Narasimha</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1107193">
+                                    <img src="https://ext-img.discoveryftp.net/300//yyV6KM2AjiF0RmGdPeKCyFv8WdQ.jpg" class="img-fluid" style="border-radius: 10px" alt="Meghana Raj"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Meghana Raj</p>
+                                <p class="text-center mt-0  text-white small">Narasimha's wife</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/585330">
+                                    <img src="https://ext-img.discoveryftp.net/300//o8rgqmXKku1Vu8n2T5FePNsHUbB.jpg" class="img-fluid" style="border-radius: 10px" alt="P.L. Thenappan"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">P.L. Thenappan</p>
+                                <p class="text-center mt-0  text-white small">Inspector Chidambaram</p>
+                            </div>
+                                            </div>
+                </div>
+                                <div class="carousel-item ">
+                    <div class="row">
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/3161864">
+                                    <img src="https://ext-img.discoveryftp.net/300//67atHtV6UWaWqaJk4NJhj2JHyY9.jpg" class="img-fluid" style="border-radius: 10px" alt="Tamizh"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Tamizh</p>
+                                <p class="text-center mt-0  text-white small">Kumar</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/3041802">
+                                    <img src="https://ext-img.discoveryftp.net/300//nHeWOa2pDeEhoo4Z730iMuTSeCl.jpg" class="img-fluid" style="border-radius: 10px" alt="Rajesh Madhavan"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Rajesh Madhavan</p>
+                                <p class="text-center mt-0  text-white small">Singer in the song "Ala Bolelo"</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/2902858">
+                                    <img src="/assets/images/blank_cast.jpg" class="img-fluid" style="border-radius: 10px" alt="Jaffer Sadiq"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Jaffer Sadiq</p>
+                                <p class="text-center mt-0  text-white small">Debnath</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/3590962">
+                                    <img src="/assets/images/blank_cast.jpg" class="img-fluid" style="border-radius: 10px" alt="Rithvik"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Rithvik</p>
+                                <p class="text-center mt-0  text-white small">Rithvik 'Rithu' Pandian</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1954395">
+                                    <img src="/assets/images/blank_cast.jpg" class="img-fluid" style="border-radius: 10px" alt="Naushaad Abbas"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Naushaad Abbas</p>
+                                <p class="text-center mt-0  text-white small">(uncredited)</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/2250678">
+                                    <img src="/assets/images/blank_cast.jpg" class="img-fluid" style="border-radius: 10px" alt="Noble K. James"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Noble K. James</p>
+                                <p class="text-center mt-0  text-white small"></p>
+                            </div>
+                                            </div>
+                </div>
+                                <div class="carousel-item ">
+                    <div class="row">
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/648087">
+                                    <img src="https://ext-img.discoveryftp.net/300//cBmZY1EICMD1q16Fx7GqpHkc6A1.jpg" class="img-fluid" style="border-radius: 10px" alt="Rajesh Sharma"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Rajesh Sharma</p>
+                                <p class="text-center mt-0  text-white small">Vikram Deshpande</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/1899068">
+                                    <img src="https://ext-img.discoveryftp.net/300//vV8ohzVAaTCWG4rbYiIk2veBGSr.jpg" class="img-fluid" style="border-radius: 10px" alt="Gurbani Judge"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Gurbani Judge</p>
+                                <p class="text-center mt-0  text-white small">Roddy's henchwomen</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/3187656">
+                                    <img src="https://ext-img.discoveryftp.net/300//h7Il1Vj3xZkBnfALq7hqM7cR0Jk.jpg" class="img-fluid" style="border-radius: 10px" alt="Vadivel Murugan"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Vadivel Murugan</p>
+                                <p class="text-center mt-0  text-white small"></p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/3199752">
+                                    <img src="/assets/images/blank_cast.jpg" class="img-fluid" style="border-radius: 10px" alt="Saravana Vel"></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;">Saravana Vel</p>
+                                <p class="text-center mt-0  text-white small">Moorthi's henchman</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/">
+                                    <img src="/assets/images/blank_cast.jpg" class="img-fluid" style="border-radius: 10px" alt=""></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;"></p>
+                                <p class="text-center mt-0  text-white small">Kohli</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/">
+                                    <img src="/assets/images/blank_cast.jpg" class="img-fluid" style="border-radius: 10px" alt=""></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;"></p>
+                                <p class="text-center mt-0  text-white small">Arjun Pandian (photo archive)</p>
+                            </div>
+                                            </div>
+                </div>
+                                <div class="carousel-item ">
+                    <div class="row">
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/">
+                                    <img src="/assets/images/blank_cast.jpg" class="img-fluid" style="border-radius: 10px" alt=""></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;"></p>
+                                <p class="text-center mt-0  text-white small">Raja Rao</p>
+                            </div>
+                                                    <div class="col-lg-2 col-md-3 col-sm-4 col-4">
+                                <a href="/people/index/">
+                                    <img src="/assets/images/blank_cast.jpg" class="img-fluid" style="border-radius: 10px" alt=""></a>
+                                <p class="text-center  mt-2 mb-0 small" style="color: yellowgreen;"></p>
+                                <p class="text-center mt-0  text-white small"></p>
+                            </div>
+                                            </div>
+                </div>
+                        </div>
+        <div class="col-md-4">
+            <div class="d-flex justify-content-between align-items-center">
+                <button class="carousel-control-prev" type="button" data-bs-target="#team-slider" data-bs-slide="prev">
+                    <span class="carousel-control-prev-icon" aria-hidden="true"></span>
+                    <span class="visually-hidden">Previous</span>
+                </button>
+                <button class="carousel-control-next" type="button" data-bs-target="#team-slider" data-bs-slide="next">
+                    <span class="carousel-control-next-icon" aria-hidden="true"></span>
+                    <span class="visually-hidden">Next</span>
+                </button>
+            </div>
+        </div>
+    </div>
+
+
+    </div><script>
+    document.title = "DFLIX - Jailer 2";
+    const comments_page_id = '36797'; // This number should be unique on every page
+
+    $(document).ready(function () {
+                $.ajax({url: "https://movies.discoveryftp.net/m/lazyload/" + comments_page_id +"/"+ 171049634});
+
+            });
+</script>
+
+0.033
+</body>
+
+<script type="text/javascript" src="/assets/js/bootstrap.bundle.js?v=2.119"></script>
+<script type="text/javascript" src="/assets/js/custom.js?v=2.119"></script>
+<!--<script type="text/javascript" src="/assets/js/oil.js?v=--><!--"></script>-->
+<script type="text/javascript" src="/assets/js/jquery.ba-throttle-debounce.js?v=2.119"></script>
+
+
+<script>
+
+    </script>
+</html>

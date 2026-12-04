@@ -1,0 +1,299 @@
+package live.tufan.app.ui.components
+
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.BoxScope
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Folder
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.Icon
+import androidx.compose.material3.LinearProgressIndicator
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.scale
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Shape
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.layout.ContentScale
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextAlign
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
+import coil.compose.AsyncImage
+import live.tufan.app.data.Channel
+import live.tufan.app.data.HistoryEntry
+import live.tufan.app.data.Meta
+import live.tufan.app.model.Kind
+import live.tufan.app.model.MediaItem
+import live.tufan.app.ui.theme.LocalIsTv
+import live.tufan.app.ui.theme.Tc
+import kotlin.math.abs
+
+/** Base for every focusable tile: scales up and gets an accent ring when focused on TV. */
+@Composable
+fun FocusCard(
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    shape: Shape = RoundedCornerShape(10.dp),
+    onFocus: ((Boolean) -> Unit)? = null,
+    content: @Composable BoxScope.(focused: Boolean) -> Unit,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "scale")
+    LaunchedEffect(focused) { onFocus?.invoke(focused) }
+    Box(
+        modifier
+            .scale(scale)
+            .clip(shape)
+            .border(if (focused) 2.5.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+    ) { content(focused) }
+}
+
+private val placeholderColors = listOf(
+    Color(0xFF3A1C2B), Color(0xFF1C2A3A), Color(0xFF2B2A1C), Color(0xFF1C3A2E), Color(0xFF2E1C3A), Color(0xFF3A2A1C)
+)
+
+/** Poster with automatic IMDb/TMDB fallback when the source has none. */
+@Composable
+fun Poster(item: MediaItem, modifier: Modifier = Modifier, wantBackdrop: Boolean = false) {
+    var url by remember(item.key) { mutableStateOf(if (wantBackdrop) item.backdrop ?: item.poster else item.poster) }
+    var failed by remember(item.key) { mutableStateOf(false) }
+    LaunchedEffect(item.key, failed) {
+        if ((url == null || failed) && item.kind in setOf(Kind.MOVIE, Kind.SERIES, Kind.FOLDER, Kind.FILE)) {
+            val m = Meta.lookup(item.title, item.year, item.kind, full = true)
+            val u = if (wantBackdrop) m?.backdrop ?: m?.poster else m?.poster
+            if (u != null && u != url) { url = u; failed = false }
+        }
+    }
+    Box(modifier.background(Tc.surface2)) {
+        Placeholder(item)
+        if (url != null) {
+            AsyncImage(
+                model = url, contentDescription = item.title, contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                onError = { failed = true },
+            )
+        }
+    }
+}
+
+@Composable
+private fun BoxScope.Placeholder(item: MediaItem) {
+    val c = placeholderColors[abs(item.title.hashCode()) % placeholderColors.size]
+    Box(
+        Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(c, Tc.surface))),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.padding(10.dp)) {
+            Icon(
+                when (item.kind) { Kind.FOLDER -> Icons.Filled.Folder; Kind.CHANNEL -> Icons.Filled.Tv; else -> Icons.Filled.Movie },
+                null, tint = Color.White.copy(alpha = 0.35f), modifier = Modifier.size(28.dp),
+            )
+            Spacer(Modifier.height(6.dp))
+            Text(
+                item.title, color = Color.White.copy(alpha = 0.8f), style = MaterialTheme.typography.labelMedium,
+                textAlign = TextAlign.Center, maxLines = 3, overflow = TextOverflow.Ellipsis,
+            )
+        }
+    }
+}
+
+@Composable
+fun posterWidth(): Dp = if (LocalIsTv.current) 138.dp else 112.dp
+
+@Composable
+fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp = posterWidth(), onFocus: ((Boolean) -> Unit)? = null) {
+    Column(modifier.width(width)) {
+        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(2f / 3f), onFocus = onFocus) { _ ->
+            Poster(item, Modifier.fillMaxSize())
+            val badge = item.quality ?: if (item.kind == Kind.SERIES) "SERIES" else null
+            if (badge != null) {
+                Text(
+                    badge, style = MaterialTheme.typography.labelSmall, color = Color.White,
+                    modifier = Modifier.align(Alignment.TopStart).padding(6.dp)
+                        .background(Color.Black.copy(alpha = 0.65f), RoundedCornerShape(4.dp))
+                        .padding(horizontal = 5.dp, vertical = 2.dp),
+                    maxLines = 1,
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Tc.text)
+        val sub = listOfNotNull(item.year, item.subtitle).joinToString(" · ")
+        if (sub.isNotBlank()) Text(sub, style = MaterialTheme.typography.bodySmall, color = Tc.muted, maxLines = 1)
+    }
+}
+
+/** Wide card for "Continue watching". */
+@Composable
+fun ContinueCard(h: HistoryEntry, onClick: () -> Unit) {
+    val w = if (LocalIsTv.current) 260.dp else 220.dp
+    Column(Modifier.width(w)) {
+        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f)) { _ ->
+            Poster(h.item, Modifier.fillMaxSize(), wantBackdrop = true)
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))))
+            Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(40.dp)
+                .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(50)).padding(6.dp))
+            LinearProgressIndicator(
+                progress = { h.progress }, color = Tc.accent, trackColor = Color.White.copy(alpha = 0.25f),
+                modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+            )
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(h.item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        h.episodeLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Tc.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+    }
+}
+
+@Composable
+fun ChannelCard(ch: Channel, onClick: () -> Unit, modifier: Modifier = Modifier) {
+    val w = if (LocalIsTv.current) 168.dp else 140.dp
+    Column(modifier.width(w)) {
+        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 10f)) { focused ->
+            Box(
+                Modifier.fillMaxSize().background(
+                    Brush.linearGradient(listOf(if (focused) Tc.surface3 else Tc.surface2, Tc.surface))
+                ),
+                contentAlignment = Alignment.Center,
+            ) {
+                if (ch.logo != null) {
+                    AsyncImage(ch.logo, ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(14.dp))
+                } else {
+                    Text(ch.name, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
+                }
+                Text(
+                    "LIVE", style = MaterialTheme.typography.labelSmall, color = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
+                        .background(Tc.accent, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(5.dp))
+        Text(ch.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+@Composable
+fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
+    Row(modifier.fillMaxWidth().padding(horizontal = screenPad(), vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(text, style = MaterialTheme.typography.titleLarge, color = Tc.text, modifier = Modifier.weight(1f))
+        if (action != null && onAction != null) {
+            PillButton(action, onClick = onAction, small = true)
+        }
+    }
+}
+
+@Composable
+fun screenPad(): Dp = if (LocalIsTv.current) 40.dp else 16.dp
+
+@Composable
+fun ItemRow(title: String, items: List<MediaItem>, onItem: (MediaItem) -> Unit, onMore: (() -> Unit)? = null) {
+    if (items.isEmpty()) return
+    Column(Modifier.padding(vertical = 8.dp)) {
+        SectionTitle(title, action = if (onMore != null) "See all" else null, onAction = onMore)
+        LazyRow(
+            contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
+            horizontalArrangement = Arrangement.spacedBy(if (LocalIsTv.current) 18.dp else 12.dp),
+        ) {
+            items(items, key = { it.key }) { PosterCard(it, onClick = { onItem(it) }) }
+        }
+    }
+}
+
+/** Rounded button that highlights when focused. */
+@Composable
+fun PillButton(
+    text: String,
+    onClick: () -> Unit,
+    icon: ImageVector? = null,
+    primary: Boolean = false,
+    small: Boolean = false,
+    modifier: Modifier = Modifier,
+) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val bg = when {
+        focused -> Color.White
+        primary -> Tc.accent
+        else -> Tc.surface3
+    }
+    val fg = if (focused) Color.Black else Color.White
+    Row(
+        modifier
+            .clip(RoundedCornerShape(50))
+            .background(bg)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = if (small) 12.dp else 20.dp, vertical = if (small) 6.dp else 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) {
+            Icon(icon, null, tint = fg, modifier = Modifier.size(if (small) 16.dp else 20.dp))
+            Spacer(Modifier.width(6.dp))
+        }
+        Text(text, color = fg, style = if (small) MaterialTheme.typography.labelMedium else MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold, maxLines = 1)
+    }
+}
+
+@Composable
+fun Chip(text: String, selected: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val bg = when { focused -> Color.White; selected -> Tc.accent; else -> Tc.surface2 }
+    Text(
+        text,
+        color = if (focused) Color.Black else Color.White,
+        style = MaterialTheme.typography.labelLarge,
+        modifier = Modifier.clip(RoundedCornerShape(50)).background(bg)
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 7.dp),
+    )
+}
+
+@Composable
+fun Loading(modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+        androidx.compose.material3.CircularProgressIndicator(color = Tc.accent, strokeWidth = 3.dp, modifier = Modifier.size(36.dp))
+    }
+}
+
+@Composable
+fun Message(text: String, modifier: Modifier = Modifier) {
+    Box(modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
+        Text(text, color = Tc.muted, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
+    }
+}

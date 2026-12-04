@@ -1,0 +1,130 @@
+package live.tufan.app.data
+
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.Semaphore
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
+import live.tufan.app.model.Kind
+import live.tufan.app.net.Http
+import live.tufan.app.net.Urls
+import live.tufan.app.util.Names
+import org.json.JSONObject
+
+data class MetaInfo(
+    val poster: String? = null,
+    val backdrop: String? = null,
+    val overview: String? = null,
+    val rating: String? = null,
+    val year: String? = null,
+    val genres: List<String> = emptyList(),
+    val imdbId: String? = null,
+) {
+    fun toJson() = JSONObject().apply {
+        put("p", poster ?: ""); put("b", backdrop ?: ""); put("o", overview ?: "")
+        put("r", rating ?: ""); put("y", year ?: ""); put("g", genres.joinToString("|")); put("i", imdbId ?: "")
+    }
+
+    companion object {
+        fun from(o: JSONObject) = MetaInfo(
+            o.optString("p").ifBlank { null }, o.optString("b").ifBlank { null }, o.optString("o").ifBlank { null },
+            o.optString("r").ifBlank { null }, o.optString("y").ifBlank { null },
+            o.optString("g").split("|").filter { it.isNotBlank() }, o.optString("i").ifBlank { null },
+        )
+    }
+}
+
+/**
+ * Poster and information lookup. IMDb's public suggestion endpoint is used for posters
+ * (no key needed); TMDB is used for plot, backdrop, rating and genres when the user
+ * has entered an API key in Settings.
+ */
+object Meta {
+    private val mem = HashMap<String, MetaInfo?>()
+    private val lock = Mutex()
+    private val gate = Semaphore(4)
+    private val tmdbGenres = mapOf(
+        28 to "Action", 12 to "Adventure", 16 to "Animation", 35 to "Comedy", 80 to "Crime", 99 to "Documentary",
+        18 to "Drama", 10751 to "Family", 14 to "Fantasy", 36 to "History", 27 to "Horror", 10402 to "Music",
+        9648 to "Mystery", 10749 to "Romance", 878 to "Sci-Fi", 53 to "Thriller", 10752 to "War", 37 to "Western",
+        10759 to "Action & Adventure", 10765 to "Sci-Fi & Fantasy", 10768 to "War & Politics", 10764 to "Reality",
+    )
+
+    private fun key(title: String, year: String?, tmdb: Boolean) = (if (tmdb) "t:" else "i:") + Names.mergeKey(title, year)
+
+    suspend fun lookup(title: String, year: String?, kind: Kind, full: Boolean = false): MetaInfo? {
+        val clean = Names.cleanTitle(title)
+        if (clean.length < 2) return null
+        val useTmdb = full && Store.tmdbKey.value.isNotBlank()
+        val k = key(clean, year, useTmdb)
+        lock.withLock { if (mem.containsKey(k)) return mem[k] }
+        Store.metaCache().getString("meta:$k", null)?.let { s ->
+            val m = runCatching { MetaInfo.from(JSONObject(s)) }.getOrNull()
+            lock.withLock { mem[k] = m }
+            return m
+        }
+        val result = gate.withPermit {
+            runCatching { if (useTmdb) tmdb(clean, year, kind) ?: imdb(clean, year) else imdb(clean, year) }.getOrNull()
+        }
+        lock.withLock { mem[k] = result }
+        if (result != null) Store.metaCache().edit().putString("meta:$k", result.toJson().toString()).apply()
+        return result
+    }
+
+    private fun imdbImg(u: String?): String? {
+        if (u.isNullOrBlank()) return null
+        return if (u.contains("._V1_")) u.substringBefore("._V1_") + "._V1_QL75_UX380_.jpg" else u
+    }
+
+    private suspend fun imdb(title: String, year: String?): MetaInfo? {
+        val q = title.lowercase().replace(Regex("""[^a-z0-9 ]"""), " ").trim().replace(Regex("""\s+"""), " ")
+        if (q.isBlank()) return null
+        val first = q.first()
+        val o = Http.json("https://v3.sg.media-imdb.com/suggestion/$first/${Urls.encode(q)}.json")
+        val d = o.optJSONArray("d") ?: return null
+        var best: JSONObject? = null
+        var bestScore = -1
+        for (i in 0 until d.length()) {
+            val c = d.optJSONObject(i) ?: continue
+            if (!c.optString("id").startsWith("tt")) continue
+            val img = c.optJSONObject("i")?.optString("imageUrl")
+            var score = 0
+            if (img != null) score += 2
+            val cy = c.optInt("y", 0).toString()
+            if (year != null && cy == year) score += 5
+            if (year != null && kotlin.math.abs((cy.toIntOrNull() ?: 0) - (year.toIntOrNull() ?: 0)) == 1) score += 2
+            if (Names.mergeKey(c.optString("l"), null) == Names.mergeKey(title, null)) score += 3
+            if (score > bestScore) { bestScore = score; best = c }
+        }
+        val b = best ?: return null
+        if (bestScore < 4) return null
+        return MetaInfo(
+            poster = imdbImg(b.optJSONObject("i")?.optString("imageUrl")),
+            year = b.optInt("y", 0).takeIf { it > 1900 }?.toString(),
+            imdbId = b.optString("id"),
+        )
+    }
+
+    private suspend fun tmdb(title: String, year: String?, kind: Kind): MetaInfo? {
+        val key = Store.tmdbKey.value
+        val type = if (kind == Kind.SERIES) "tv" else "movie"
+        val yp = if (year != null) (if (type == "tv") "&first_air_date_year=$year" else "&year=$year") else ""
+        val o = Http.json("https://api.themoviedb.org/3/search/$type?api_key=$key&query=${Urls.encode(title)}$yp")
+        var r = o.optJSONArray("results")?.optJSONObject(0)
+        if (r == null && year != null) {
+            r = Http.json("https://api.themoviedb.org/3/search/$type?api_key=$key&query=${Urls.encode(title)}")
+                .optJSONArray("results")?.optJSONObject(0)
+        }
+        if (r == null) return null
+        val g = r.optJSONArray("genre_ids")
+        val genres = (0 until (g?.length() ?: 0)).mapNotNull { tmdbGenres[g!!.optInt(it)] }
+        val date = r.optString("release_date").ifBlank { r.optString("first_air_date") }
+        return MetaInfo(
+            poster = r.optString("poster_path").takeIf { it.startsWith("/") }?.let { "https://image.tmdb.org/t/p/w342$it" },
+            backdrop = r.optString("backdrop_path").takeIf { it.startsWith("/") }?.let { "https://image.tmdb.org/t/p/w1280$it" },
+            overview = r.optString("overview").ifBlank { null },
+            rating = r.optDouble("vote_average", 0.0).takeIf { it > 0 }?.let { String.format(java.util.Locale.US, "%.1f", it) },
+            year = date.take(4).takeIf { it.length == 4 },
+            genres = genres,
+        )
+    }
+}

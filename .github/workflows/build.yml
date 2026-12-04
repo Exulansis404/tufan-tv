@@ -1,0 +1,69 @@
+name: Build APK
+
+on:
+  push:
+    branches: [ main ]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: '17'
+
+      - uses: gradle/actions/setup-gradle@v4
+        with:
+          gradle-version: '8.10.2'
+
+      - name: Restore signing key
+        env:
+          TUFAN_SIGNING: ${{ secrets.TUFAN_SIGNING }}
+        run: |
+          if [ -z "$TUFAN_SIGNING" ]; then echo "::error::Add the TUFAN_SIGNING repository secret"; exit 1; fi
+          mkdir -p keystore
+          printf '%s' "$TUFAN_SIGNING" | cut -d'|' -f2- | base64 -d > keystore/release.jks
+          echo "::add-mask::$(printf '%s' "$TUFAN_SIGNING" | cut -d'|' -f1)"
+          echo "TUFAN_KS_PASS=$(printf '%s' "$TUFAN_SIGNING" | cut -d'|' -f1)" >> "$GITHUB_ENV"
+
+      - name: Parser tests (real captured pages)
+        run: gradle :app:testReleaseUnitTest --no-daemon
+
+      - name: Build release APKs
+        run: gradle :app:assembleRelease --no-daemon --stacktrace
+
+      - name: Rename APKs
+        run: |
+          mkdir -p out
+          V=1.0.${{ github.run_number }}
+          cp app/build/outputs/apk/release/app-universal-release.apk out/Tufan-$V-universal.apk
+          cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk out/Tufan-$V-tv-32bit.apk
+          cp app/build/outputs/apk/release/app-arm64-v8a-release.apk out/Tufan-$V-arm64.apk
+          ls -la out
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: Tufan-APKs
+          path: out/*.apk
+
+      - name: Remove releases from before the history rewrite
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release delete v1.0.3 --cleanup-tag --yes --repo ${{ github.repository }} || true
+
+      - name: Publish release
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v1.0.${{ github.run_number }}
+          name: Tufan 1.0.${{ github.run_number }}
+          files: out/*.apk
+          body: |
+            Install **Tufan-…-universal.apk** on any device.
+            Smaller downloads: **tv-32bit** for most Android TVs / TV boxes, **arm64** for modern phones.

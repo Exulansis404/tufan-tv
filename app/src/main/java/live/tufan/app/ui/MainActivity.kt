@@ -1,0 +1,245 @@
+package live.tufan.app.ui
+
+import android.app.UiModeManager
+import android.content.Context
+import android.content.pm.PackageManager
+import android.content.res.Configuration
+import android.os.Bundle
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.BackHandler
+import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.core.animateDpAsState
+import androidx.compose.foundation.Image
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.navigationBarsPadding
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bookmark
+import androidx.compose.material.icons.filled.Home
+import androidx.compose.material.icons.filled.LiveTv
+import androidx.compose.material.icons.filled.Movie
+import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.Storage
+import androidx.compose.material.icons.filled.Tv
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.CompositionLocalProvider
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.res.painterResource
+import androidx.compose.ui.unit.dp
+import live.tufan.app.R
+import live.tufan.app.ui.screens.DetailScreen
+import live.tufan.app.ui.screens.FolderScreen
+import live.tufan.app.ui.screens.GridScreen
+import live.tufan.app.ui.screens.HomeScreen
+import live.tufan.app.ui.screens.LibraryScreen
+import live.tufan.app.ui.screens.LiveScreen
+import live.tufan.app.ui.screens.MyListScreen
+import live.tufan.app.ui.screens.SearchScreen
+import live.tufan.app.ui.screens.SectionScreen
+import live.tufan.app.ui.screens.SettingsScreen
+import live.tufan.app.ui.theme.LocalIsTv
+import live.tufan.app.ui.theme.Tc
+import live.tufan.app.ui.theme.TufanTheme
+
+class MainActivity : ComponentActivity() {
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val tv = isTv(this)
+        setContent {
+            TufanTheme {
+                CompositionLocalProvider(LocalIsTv provides tv) {
+                    Root()
+                }
+            }
+        }
+    }
+
+    companion object {
+        fun isTv(ctx: Context): Boolean {
+            val ui = ctx.getSystemService(Context.UI_MODE_SERVICE) as? UiModeManager
+            return ui?.currentModeType == Configuration.UI_MODE_TYPE_TELEVISION ||
+                ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_LEANBACK) ||
+                !ctx.packageManager.hasSystemFeature(PackageManager.FEATURE_TOUCHSCREEN)
+        }
+    }
+}
+
+private fun tabIcon(t: Tab): ImageVector = when (t) {
+    Tab.Search -> Icons.Filled.Search
+    Tab.Home -> Icons.Filled.Home
+    Tab.Movies -> Icons.Filled.Movie
+    Tab.Series -> Icons.Filled.Tv
+    Tab.Live -> Icons.Filled.LiveTv
+    Tab.Library -> Icons.Filled.Storage
+    Tab.MyList -> Icons.Filled.Bookmark
+    Tab.Settings -> Icons.Filled.Settings
+}
+
+@Composable
+private fun Root() {
+    val tv = LocalIsTv.current
+    val tab by Nav.tab
+    val holder = rememberSaveableStateHolder()
+    BackHandler(enabled = Nav.stack.isNotEmpty() || tab != Tab.Home) {
+        if (!Nav.pop()) Nav.selectTab(Tab.Home)
+    }
+    Box(Modifier.fillMaxSize().background(Tc.bg)) {
+        if (tv) {
+            Row(Modifier.fillMaxSize()) {
+                TvRail(tab)
+                Box(Modifier.weight(1f).fillMaxHeight()) { Content(tab, holder) }
+            }
+        } else {
+            Column(Modifier.fillMaxSize()) {
+                Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) { Content(tab, holder) }
+                PhoneBar(tab)
+            }
+        }
+        UpdateDialog()
+    }
+}
+
+@Composable
+private fun Content(tab: Tab, holder: androidx.compose.runtime.saveable.SaveableStateHolder) {
+    val top = Nav.stack.lastOrNull()
+    if (top != null) {
+        holder.SaveableStateProvider(top.toString()) {
+            when (top) {
+                is Dest.Detail -> DetailScreen(top.item)
+                is Dest.Grid -> GridScreen(top.feedKey)
+                is Dest.Folder -> FolderScreen(top.url, top.title)
+                is Dest.ShelfDest -> FolderScreen(null, top.shelf.title, shelf = top.shelf)
+            }
+        }
+        return
+    }
+    holder.SaveableStateProvider(tab.name) {
+        when (tab) {
+            Tab.Home -> HomeScreen()
+            Tab.Movies -> SectionScreen(series = false)
+            Tab.Series -> SectionScreen(series = true)
+            Tab.Live -> LiveScreen()
+            Tab.Library -> LibraryScreen()
+            Tab.Search -> SearchScreen()
+            Tab.MyList -> MyListScreen()
+            Tab.Settings -> SettingsScreen()
+        }
+    }
+}
+
+@Composable
+private fun TvRail(selected: Tab) {
+    var expanded by remember { mutableStateOf(false) }
+    val width by animateDpAsState(if (expanded) 200.dp else 76.dp, label = "rail")
+    Column(
+        Modifier.width(width).fillMaxHeight()
+            .background(if (expanded) Color(0xF0101016) else Color(0xFF0E0E14))
+            .onFocusChanged { expanded = it.hasFocus }
+            .padding(vertical = 24.dp, horizontal = 12.dp),
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(Modifier.height(56.dp).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+            Image(
+                painterResource(if (expanded) R.drawable.logo_full else R.drawable.logo_mark), "Tufan",
+                modifier = Modifier.height(if (expanded) 40.dp else 34.dp).padding(start = 6.dp),
+            )
+        }
+        Spacer(Modifier.height(16.dp))
+        Tab.entries.forEach { t ->
+            RailItem(t, t == selected, expanded)
+            if (t == Tab.Search) Spacer(Modifier.height(10.dp))
+            if (t == Tab.Library) Spacer(Modifier.weight(1f))
+        }
+    }
+}
+
+@Composable
+private fun RailItem(t: Tab, selected: Boolean, expanded: Boolean) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    val bg = when { focused -> Color.White; selected -> Tc.surface2; else -> Color.Transparent }
+    val fg = when { focused -> Color.Black; selected -> Color.White; else -> Tc.muted }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg)
+            .clickable(interactionSource = interaction, indication = null) { Nav.selectTab(t) }
+            .padding(horizontal = 14.dp, vertical = 11.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        Icon(tabIcon(t), t.label, tint = if (selected && !focused) Tc.accent else fg, modifier = Modifier.size(22.dp))
+        AnimatedVisibility(expanded) {
+            Text(t.label, color = fg, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 14.dp), maxLines = 1)
+        }
+    }
+}
+
+@Composable
+private fun PhoneBar(selected: Tab) {
+    val tabs = listOf(Tab.Home, Tab.Movies, Tab.Series, Tab.Live, Tab.Library)
+    Row(
+        Modifier.fillMaxWidth().background(Color(0xFF0E0E14)).navigationBarsPadding().height(62.dp),
+        horizontalArrangement = Arrangement.SpaceAround, verticalAlignment = Alignment.CenterVertically,
+    ) {
+        tabs.forEach { t ->
+            val sel = t == selected
+            Column(
+                Modifier.weight(1f).clickable { Nav.selectTab(t) }.padding(vertical = 6.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+            ) {
+                Icon(tabIcon(t), t.label, tint = if (sel) Tc.accent else Tc.muted, modifier = Modifier.size(24.dp))
+                Text(t.label, color = if (sel) Color.White else Tc.muted, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+}
+
+/** Top bar for phone screens: logo + search + my list + settings. */
+@Composable
+fun PhoneTopBar(title: String? = null) {
+    if (LocalIsTv.current) return
+    Row(
+        Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (title == null) Image(painterResource(R.drawable.logo_full), "Tufan", modifier = Modifier.height(30.dp))
+        else Text(title, style = MaterialTheme.typography.headlineSmall)
+        Spacer(Modifier.weight(1f))
+        listOf(Tab.Search to Icons.Filled.Search, Tab.MyList to Icons.Filled.Bookmark, Tab.Settings to Icons.Filled.Settings).forEach { (t, ic) ->
+            Icon(ic, t.label, tint = Color.White, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Nav.selectTab(t) }.padding(10.dp).size(24.dp))
+        }
+    }
+}
+
+@Composable
+fun rememberCtx(): Context = LocalContext.current

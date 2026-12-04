@@ -1,0 +1,92 @@
+package live.tufan.app.util
+
+import java.util.Locale
+
+/** Turns messy release/file names into clean titles, years and quality labels. */
+object Names {
+    private val videoExt = setOf(
+        "mp4", "mkv", "avi", "m4v", "mov", "wmv", "flv", "webm", "mpg", "mpeg", "ts", "m2ts", "vob", "3gp", "divx", "m3u8"
+    )
+    private val subExt = setOf("srt", "vtt", "ass", "ssa")
+    private val imageExt = setOf("jpg", "jpeg", "png", "webp")
+
+    fun ext(name: String): String = name.substringBefore('?').substringAfterLast('.', "").lowercase(Locale.ROOT)
+    fun isVideo(name: String) = ext(name) in videoExt
+    fun isSubtitle(name: String) = ext(name) in subExt
+    fun isImage(name: String) = ext(name) in imageExt
+
+    private val yearRx = Regex("""(?<![0-9])(19[2-9][0-9]|20[0-4][0-9])(?![0-9])""")
+    private val qualityRx = Regex("""(?i)\b(2160p|4k|uhd|1080p|720p|480p|360p)\b""")
+    private val junkRx = Regex(
+        """(?i)\b(2160p|1080p|720p|480p|360p|4k|uhd|hdr10?|dv|bluray|blu-ray|brrip|bdrip|web-?dl|webrip|web|hdrip|dvdrip|dvdscr|hdtv|hdtc|hdcam|camrip|cam|x264|x265|h\.?264|h\.?265|hevc|avc|10bit|8bit|aac(2\.0|5\.1)?|ac3|dts|ddp?\d?\.?\d?|atmos|esub|esubs|msubs|dual audio|multi audio|dual|org|hq|uncut|extended|remastered|proper|repack|yts(\.[a-z]+)?|yify|rarbg|psa|pahe|mkvcbox|mkvc|ftbd\.net|ft bd\.net|hindi|english|bangla|tamil|telugu|eng|hin)\b"""
+    )
+
+    fun year(s: String): String? = yearRx.findAll(s).lastOrNull()?.value
+
+    fun quality(s: String): String? {
+        val q = qualityRx.find(s)?.value?.lowercase(Locale.ROOT) ?: return null
+        return when (q) {
+            "4k", "uhd", "2160p" -> "4K"
+            else -> q.uppercase(Locale.ROOT).replace("P", "p")
+        }
+    }
+
+    /** "Avatar.2009.EXTENDED.1080p.BluRay.x264-[YTS].mkv" -> "Avatar" */
+    fun cleanTitle(raw: String): String {
+        var s = raw.trim()
+        val e = ext(s)
+        if (e in videoExt || e in subExt || e in imageExt || e == "rar" || e == "zip") s = s.substringBeforeLast('.')
+        s = s.replace('_', ' ')
+        // dots used as spaces
+        if (s.count { it == '.' } >= 2 && !s.contains(' ')) s = s.replace('.', ' ')
+        // cut at the year if present (keep text before it)
+        val y = yearRx.find(s)
+        if (y != null && y.range.first > 1) {
+            s = s.substring(0, y.range.first)
+        }
+        s = s.replace(Regex("""\[[^\]]*]"""), " ")
+            .replace(Regex("""\{[^}]*}"""), " ")
+            .replace(Regex("""\(\s*\)"""), " ")
+        s = junkRx.replace(s, " ")
+        s = s.replace(Regex("""[(\[]\s*$"""), "")
+        s = s.replace(Regex("""\s+-\s*$"""), "")
+        s = s.replace(Regex("""\s{2,}"""), " ").trim(' ', '-', '.', '(', '[', ',', '|')
+        return if (s.isBlank()) raw.substringBeforeLast('.').trim() else s
+    }
+
+    /** Key used to merge the same title found on different servers. */
+    fun mergeKey(title: String, year: String?): String {
+        val t = title.lowercase(Locale.ROOT)
+            .replace("&", "and")
+            .replace(Regex("""[^a-z0-9]+"""), "")
+            .removePrefix("the")
+        return t + "|" + (year ?: "")
+    }
+
+    /** Episode number from names like "S01E05", "1x05", "Episode 5", "E05". */
+    fun episodeNumber(s: String): Int? {
+        Regex("""(?i)s\d{1,2}\s*e(\d{1,3})""").find(s)?.let { return it.groupValues[1].toInt() }
+        Regex("""(?i)\b\d{1,2}x(\d{1,3})\b""").find(s)?.let { return it.groupValues[1].toInt() }
+        Regex("""(?i)(?:episode|ep|e)[\s.:_-]*(\d{1,3})\b""").find(s)?.let { return it.groupValues[1].toInt() }
+        return null
+    }
+
+    fun seasonNumber(s: String): Int? {
+        Regex("""(?i)season[\s._-]*(\d{1,2})""").find(s)?.let { return it.groupValues[1].toInt() }
+        Regex("""(?i)\bs(\d{1,2})(?:e\d|\b)""").find(s)?.let { return it.groupValues[1].toInt() }
+        return null
+    }
+
+    fun humanSize(bytes: Long?): String? {
+        if (bytes == null || bytes <= 0) return null
+        val gb = bytes / 1024.0 / 1024.0 / 1024.0
+        return if (gb >= 1) String.format(Locale.US, "%.2f GB", gb)
+        else String.format(Locale.US, "%.0f MB", bytes / 1024.0 / 1024.0)
+    }
+
+    fun stripHtml(s: String?): String? {
+        if (s == null) return null
+        val t = org.jsoup.Jsoup.parse(s).text().trim()
+        return t.ifBlank { null }
+    }
+}

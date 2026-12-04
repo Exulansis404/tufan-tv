@@ -1,0 +1,79 @@
+package live.tufan.app.ui
+
+import android.content.Context
+import android.widget.Toast
+import androidx.compose.runtime.mutableStateListOf
+import androidx.compose.runtime.mutableStateOf
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import live.tufan.app.data.Catalog
+import live.tufan.app.data.Channel
+import live.tufan.app.data.HistoryEntry
+import live.tufan.app.model.Kind
+import live.tufan.app.model.MediaItem
+import live.tufan.app.model.Playable
+import live.tufan.app.player.PlayRequest
+import live.tufan.app.player.PlayerActivity
+import live.tufan.app.sources.DirIndex
+import live.tufan.app.sources.Shelf
+
+enum class Tab(val label: String) { Search("Search"), Home("Home"), Movies("Movies"), Series("Series"), Live("Live TV"), Library("Library"), MyList("My List"), Settings("Settings") }
+
+sealed interface Dest {
+    data class Detail(val item: MediaItem) : Dest
+    data class Grid(val feedKey: String) : Dest
+    data class Folder(val url: String, val title: String) : Dest
+    data class ShelfDest(val shelf: Shelf) : Dest
+}
+
+/** Simple navigation: a selected tab plus a stack of pushed screens. */
+object Nav {
+    val tab = mutableStateOf(Tab.Home)
+    val stack = mutableStateListOf<Dest>()
+
+    fun push(d: Dest) { stack.add(d) }
+    fun pop(): Boolean = if (stack.isNotEmpty()) { stack.removeAt(stack.size - 1); true } else false
+    fun selectTab(t: Tab) { stack.clear(); tab.value = t }
+
+    /** Opens whatever the user picked from a list. */
+    fun open(ctx: Context, item: MediaItem) {
+        when (item.kind) {
+            Kind.MOVIE, Kind.SERIES -> push(Dest.Detail(item))
+            Kind.FOLDER -> push(Dest.Folder(item.ref, item.title))
+            Kind.FILE -> playFile(ctx, item)
+            Kind.CHANNEL -> Catalog.scope.launch {
+                val chs = Catalog.channels()
+                val ch = chs.firstOrNull { c -> c.streams.any { it.key == item.key } }
+                withContext(Dispatchers.Main) {
+                    if (ch != null) playChannel(ctx, ch, chs) else playItem(ctx, item, listOf(Catalog.source(item.sourceId)!!.playableFor(item)))
+                }
+            }
+        }
+    }
+
+    fun playItem(ctx: Context, item: MediaItem, queue: List<Playable>, index: Int = 0, episodeLabels: List<String>? = null) {
+        if (queue.isEmpty()) { Toast.makeText(ctx, "Nothing to play here", Toast.LENGTH_SHORT).show(); return }
+        PlayerActivity.start(ctx, PlayRequest(item = item, queue = queue, index = index, labels = episodeLabels))
+    }
+
+    fun playChannel(ctx: Context, ch: Channel, all: List<Channel>) {
+        val list = all.filter { it.group == ch.group }.ifEmpty { all }
+        PlayerActivity.start(ctx, PlayRequest(item = null, queue = emptyList(), channels = list, channelIndex = list.indexOf(ch).coerceAtLeast(0)))
+    }
+
+    fun playFile(ctx: Context, item: MediaItem) {
+        Catalog.scope.launch {
+            val subs = DirIndex.siblingSubtitles(item.ref)
+            val p = Playable(item.title, item.ref, subtitles = subs, sourceId = item.sourceId)
+            withContext(Dispatchers.Main) { playItem(ctx, item, listOf(p)) }
+        }
+    }
+
+    fun resume(ctx: Context, h: HistoryEntry) {
+        val url = h.playUrl
+        if (url != null && url.startsWith("http")) {
+            playItem(ctx, h.item, listOf(Playable(h.episodeLabel ?: h.item.title, url, sourceId = h.item.sourceId)), episodeLabels = listOfNotNull(h.episodeLabel))
+        } else open(ctx, h.item)
+    }
+}

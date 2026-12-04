@@ -1,0 +1,666 @@
+package live.tufan.app.player
+
+import android.content.Context
+import android.content.Intent
+import android.os.Bundle
+import android.view.KeyEvent
+import android.view.View
+import android.view.WindowManager
+import android.widget.FrameLayout
+import androidx.activity.ComponentActivity
+import androidx.activity.compose.setContent
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.foundation.background
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.MutableInteractionSource
+import androidx.compose.foundation.interaction.collectIsFocusedAsState
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.ArrowBack
+import androidx.compose.material.icons.filled.AspectRatio
+import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Forward10
+import androidx.compose.material.icons.filled.List
+import androidx.compose.material.icons.filled.Pause
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay10
+import androidx.compose.material.icons.filled.Settings
+import androidx.compose.material.icons.filled.SkipNext
+import androidx.compose.material.icons.filled.SkipPrevious
+import androidx.compose.material.icons.filled.Speed
+import androidx.compose.material.icons.filled.Subtitles
+import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.Icon
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Slider
+import androidx.compose.material3.SliderDefaults
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.viewinterop.AndroidView
+import androidx.lifecycle.lifecycleScope
+import coil.compose.AsyncImage
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.isActive
+import kotlinx.coroutines.launch
+import live.tufan.app.data.Catalog
+import live.tufan.app.data.Channel
+import live.tufan.app.data.Store
+import live.tufan.app.model.MediaItem
+import live.tufan.app.model.Playable
+import live.tufan.app.ui.MainActivity
+import live.tufan.app.ui.theme.LocalIsTv
+import live.tufan.app.ui.theme.Tc
+import live.tufan.app.ui.theme.TufanTheme
+import java.util.Locale
+
+/** What to play: a queue of playables (episodes / versions) or a list of live channels. */
+data class PlayRequest(
+    val item: MediaItem?,
+    val queue: List<Playable>,
+    val index: Int = 0,
+    val labels: List<String>? = null,
+    val channels: List<Channel>? = null,
+    val channelIndex: Int = 0,
+)
+
+enum class Panel { NONE, AUDIO, SUBS, SPEED, FIT, CHANNELS, EPISODES }
+
+class PlayerActivity : ComponentActivity(), EngineListener {
+
+    companion object {
+        private var pending: PlayRequest? = null
+        fun start(ctx: Context, req: PlayRequest) {
+            pending = req
+            ctx.startActivity(Intent(ctx, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+        }
+    }
+
+    private lateinit var req: PlayRequest
+    private lateinit var container: FrameLayout
+    private var engine: PlayerEngine? = null
+    private var tv = false
+
+    // UI state
+    private val title = mutableStateOf("")
+    private val subtitle = mutableStateOf<String?>(null)
+    private val playing = mutableStateOf(false)
+    private val buffering = mutableStateOf(true)
+    private val pos = mutableStateOf(0L)
+    private val dur = mutableStateOf(0L)
+    private val controls = mutableStateOf(true)
+    private val panel = mutableStateOf(Panel.NONE)
+    private val error = mutableStateOf<String?>(null)
+    private val toast = mutableStateOf<String?>(null)
+    private val engineName = mutableStateOf("")
+    private val live = mutableStateOf(false)
+    private val fit = mutableStateOf(Fit.FIT)
+    private val speed = mutableStateOf(1f)
+    private val queueIndex = mutableStateOf(0)
+    private val channelIndex = mutableStateOf(0)
+    private val channelLogo = mutableStateOf<String?>(null)
+    private val seekPreview = mutableStateOf<Long?>(null)
+
+    private var current: Playable? = null
+    private var usingVlc = false
+    private var triedVlcForThis = false
+    private var streamIndex = 0
+    private var hideJob: Job? = null
+    private var loadJob: Job? = null
+    private var seekJob: Job? = null
+    private var lastInteraction = 0L
+    private val playFocus = FocusRequester()
+
+    override fun onCreate(savedInstanceState: Bundle?) {
+        super.onCreate(savedInstanceState)
+        val r = pending
+        if (r == null) { finish(); return }
+        req = r
+        tv = MainActivity.isTv(this)
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        hideSystemUi()
+        container = FrameLayout(this).apply { setBackgroundColor(android.graphics.Color.BLACK) }
+        usingVlc = Store.engine.value == "vlc"
+        setContent {
+            TufanTheme {
+                androidx.compose.runtime.CompositionLocalProvider(LocalIsTv provides tv) { PlayerUi() }
+            }
+        }
+        if (req.channels != null) {
+            channelIndex.value = req.channelIndex
+            playChannel(req.channelIndex)
+        } else {
+            queueIndex.value = req.index
+            playQueue(req.index, resume = true)
+        }
+        startTicker()
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        val r = pending ?: return
+        saveProgress()
+        req = r
+        if (req.channels != null) { channelIndex.value = req.channelIndex; playChannel(req.channelIndex) }
+        else { queueIndex.value = req.index; playQueue(req.index, resume = true) }
+    }
+
+    private fun hideSystemUi() {
+        @Suppress("DEPRECATION")
+        window.decorView.systemUiVisibility = (View.SYSTEM_UI_FLAG_FULLSCREEN or View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+            or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+            or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN)
+    }
+
+    // ------------------------------------------------------------ engines
+
+    private fun newEngine(vlc: Boolean): PlayerEngine {
+        engine?.release()
+        val e: PlayerEngine = if (vlc) VlcEngine(this) else ExoEngine(this)
+        e.listener = this
+        e.attach(container)
+        e.setFit(fit.value)
+        engine = e
+        engineName.value = e.name
+        usingVlc = vlc
+        return e
+    }
+
+    private fun startPlayable(p: Playable, startMs: Long) {
+        error.value = null
+        buffering.value = true
+        current = p
+        live.value = p.live
+        val e = if (engine == null || (engine is VlcEngine) != usingVlc) newEngine(usingVlc) else engine!!
+        e.load(p, startMs)
+        if (speed.value != 1f && !p.live) e.setSpeed(speed.value)
+        showControls()
+    }
+
+    /** Resolve (tokens, episode pages) then play. */
+    private fun resolveAndPlay(p: Playable, startMs: Long, onFail: (String) -> Unit) {
+        loadJob?.cancel()
+        buffering.value = true
+        error.value = null
+        loadJob = lifecycleScope.launch {
+            try {
+                val resolved = Catalog.resolve(p)
+                if (resolved.url.isBlank()) throw IllegalStateException("No stream found")
+                triedVlcForThis = false
+                usingVlc = Store.engine.value == "vlc" || (usingVlc && Store.engine.value != "exo" && current?.url == resolved.url)
+                startPlayable(resolved, startMs)
+            } catch (e: Exception) {
+                onFail(e.message ?: "Couldn't load the stream")
+            }
+        }
+    }
+
+    private fun playQueue(i: Int, resume: Boolean) {
+        val p = req.queue.getOrNull(i) ?: return
+        queueIndex.value = i
+        title.value = req.item?.title ?: p.title
+        subtitle.value = req.labels?.getOrNull(i) ?: if (req.queue.size > 1) p.title.substringAfter(" · ", "") .ifBlank { null } else p.label
+        channelLogo.value = null
+        val start = if (resume && p.url.isNotBlank()) Store.resumePosition(p.url).let { if (it > 30_000) it else 0L } else 0L
+        if (start > 0) flash("Resuming from ${fmt(start)}")
+        resolveAndPlay(p, start) { msg -> error.value = msg; buffering.value = false }
+    }
+
+    private fun playChannel(i: Int) {
+        val list = req.channels ?: return
+        if (list.isEmpty()) return
+        val idx = ((i % list.size) + list.size) % list.size
+        channelIndex.value = idx
+        streamIndex = 0
+        val ch = list[idx]
+        title.value = ch.name
+        subtitle.value = "${ch.group} · Live"
+        channelLogo.value = ch.logo
+        playChannelStream(ch)
+    }
+
+    private fun playChannelStream(ch: Channel) {
+        val streams = Catalog.channelPlayables(ch)
+        val p = streams.getOrNull(streamIndex)
+        if (p == null) {
+            error.value = "${ch.name} isn't broadcasting right now"
+            buffering.value = false
+            return
+        }
+        resolveAndPlay(p.copy(live = true), 0) { _ -> nextStreamOrFail(ch) }
+    }
+
+    private fun nextStreamOrFail(ch: Channel) {
+        streamIndex++
+        if (streamIndex < ch.streams.size) {
+            flash("Trying another source…")
+            playChannelStream(ch)
+        } else {
+            error.value = "${ch.name} isn't broadcasting right now"
+            buffering.value = false
+        }
+    }
+
+    // ------------------------------------------------------------ listener
+
+    override fun onState() {
+        val e = engine ?: return
+        playing.value = e.isPlaying
+        buffering.value = e.isBuffering
+        dur.value = e.duration
+        if (e.isPlaying) error.value = null
+    }
+
+    override fun onEnded() {
+        if (req.channels != null) return
+        saveProgress(finished = true)
+        if (queueIndex.value + 1 < req.queue.size) {
+            flash("Next: ${req.labels?.getOrNull(queueIndex.value + 1) ?: "episode ${queueIndex.value + 2}"}")
+            playQueue(queueIndex.value + 1, resume = false)
+        } else finish()
+    }
+
+    override fun onError(message: String, codecProblem: Boolean) {
+        val p = current ?: return
+        val auto = Store.engine.value == "auto"
+        if (!usingVlc && auto && !triedVlcForThis && (codecProblem || !p.live)) {
+            // Let VLC have a go: it decodes almost everything in software.
+            triedVlcForThis = true
+            val at = engine?.position ?: 0L
+            flash("Switching to VLC engine…")
+            usingVlc = true
+            newEngine(true)
+            startPlayable(p, at)
+            return
+        }
+        val chs = req.channels
+        if (chs != null) {
+            nextStreamOrFail(chs[channelIndex.value])
+            return
+        }
+        error.value = message
+        buffering.value = false
+    }
+
+    // ------------------------------------------------------------ helpers
+
+    private fun startTicker() {
+        lifecycleScope.launch {
+            var n = 0
+            while (isActive) {
+                delay(500)
+                val e = engine ?: continue
+                if (seekPreview.value == null) pos.value = e.position
+                dur.value = e.duration
+                playing.value = e.isPlaying
+                buffering.value = e.isBuffering && error.value == null
+                if (++n % 20 == 0) saveProgress()
+            }
+        }
+    }
+
+    private fun saveProgress(finished: Boolean = false) {
+        val e = engine ?: return
+        val p = current ?: return
+        if (p.live || req.channels != null) return
+        val d = e.duration
+        val ps = e.position
+        if (d <= 0 || ps <= 0) return
+        val done = finished || ps > d - 90_000
+        Store.setResumePosition(p.url, if (done) 0 else ps)
+        req.item?.let { item ->
+            Store.saveProgress(item, if (done) 0 else ps, d, req.labels?.getOrNull(queueIndex.value), p.url)
+        }
+    }
+
+    fun showControls() {
+        controls.value = true
+        lastInteraction = System.currentTimeMillis()
+        hideJob?.cancel()
+        hideJob = lifecycleScope.launch {
+            while (isActive) {
+                delay(1000)
+                val idle = System.currentTimeMillis() - lastInteraction
+                if (idle > 4500 && playing.value && panel.value == Panel.NONE && error.value == null) {
+                    controls.value = false; break
+                }
+            }
+        }
+    }
+
+    private fun flash(msg: String) {
+        toast.value = msg
+        lifecycleScope.launch { delay(2500); if (toast.value == msg) toast.value = null }
+    }
+
+    fun togglePlay() {
+        val e = engine ?: return
+        if (e.isPlaying) e.pause() else e.play()
+        showControls()
+    }
+
+    fun seekBy(delta: Long) {
+        val e = engine ?: return
+        if (live.value) return
+        val base = seekPreview.value ?: e.position
+        val target = (base + delta).coerceIn(0, maxOf(0, e.duration - 2000))
+        seekPreview.value = target
+        pos.value = target
+        showControls()
+        seekJob?.cancel()
+        seekJob = lifecycleScope.launch {
+            delay(700)
+            e.seekTo(target)
+            delay(300)
+            seekPreview.value = null
+        }
+    }
+
+    fun retry() {
+        val chs = req.channels
+        if (chs != null) { playChannel(channelIndex.value); return }
+        val p = req.queue.getOrNull(queueIndex.value) ?: return
+        resolveAndPlay(p, engine?.position ?: 0) { msg -> error.value = msg }
+    }
+
+    fun switchEngine() {
+        val p = current ?: return
+        val at = engine?.position ?: 0
+        usingVlc = !usingVlc
+        triedVlcForThis = true
+        newEngine(usingVlc)
+        startPlayable(p, at)
+        flash("Now using ${engine?.name} engine")
+    }
+
+    // ------------------------------------------------------------ keys
+
+    override fun dispatchKeyEvent(event: KeyEvent): Boolean {
+        if (event.action != KeyEvent.ACTION_DOWN) return super.dispatchKeyEvent(event)
+        lastInteraction = System.currentTimeMillis()
+        val isLive = req.channels != null
+        when (event.keyCode) {
+            KeyEvent.KEYCODE_MEDIA_PLAY_PAUSE, KeyEvent.KEYCODE_SPACE -> { togglePlay(); return true }
+            KeyEvent.KEYCODE_MEDIA_PLAY -> { engine?.play(); showControls(); return true }
+            KeyEvent.KEYCODE_MEDIA_PAUSE -> { engine?.pause(); showControls(); return true }
+            KeyEvent.KEYCODE_MEDIA_FAST_FORWARD -> { seekBy(30_000); return true }
+            KeyEvent.KEYCODE_MEDIA_REWIND -> { seekBy(-30_000); return true }
+            KeyEvent.KEYCODE_CHANNEL_UP, KeyEvent.KEYCODE_PAGE_UP -> { if (isLive) { playChannel(channelIndex.value - 1); return true } }
+            KeyEvent.KEYCODE_CHANNEL_DOWN, KeyEvent.KEYCODE_PAGE_DOWN -> { if (isLive) { playChannel(channelIndex.value + 1); return true } }
+            KeyEvent.KEYCODE_MEDIA_NEXT -> { if (isLive) playChannel(channelIndex.value + 1) else playQueue(queueIndex.value + 1, false); return true }
+            KeyEvent.KEYCODE_MEDIA_PREVIOUS -> { if (isLive) playChannel(channelIndex.value - 1) else playQueue((queueIndex.value - 1).coerceAtLeast(0), false); return true }
+            KeyEvent.KEYCODE_BACK -> {
+                when {
+                    panel.value != Panel.NONE -> { panel.value = Panel.NONE; showControls(); return true }
+                    controls.value && playing.value && error.value == null -> { controls.value = false; return true }
+                }
+            }
+        }
+        // With the controls hidden the D-pad drives playback directly.
+        if (!controls.value && panel.value == Panel.NONE) {
+            when (event.keyCode) {
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { togglePlay(); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { if (!isLive) seekBy(-10_000) else showControls(); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { if (!isLive) seekBy(10_000) else showControls(); return true }
+                KeyEvent.KEYCODE_DPAD_UP -> { if (isLive) playChannel(channelIndex.value - 1) else showControls(); return true }
+                KeyEvent.KEYCODE_DPAD_DOWN -> { if (isLive) playChannel(channelIndex.value + 1) else showControls(); return true }
+                KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> { showControls(); return true }
+            }
+        }
+        return super.dispatchKeyEvent(event)
+    }
+
+    override fun onPause() {
+        super.onPause()
+        saveProgress()
+        if (!isInPictureInPictureModeCompat()) engine?.pause()
+    }
+
+    private fun isInPictureInPictureModeCompat(): Boolean =
+        android.os.Build.VERSION.SDK_INT >= 24 && isInPictureInPictureMode
+
+    override fun onResume() {
+        super.onResume()
+        hideSystemUi()
+    }
+
+    override fun onDestroy() {
+        saveProgress()
+        engine?.release()
+        engine = null
+        super.onDestroy()
+    }
+
+    // ------------------------------------------------------------ UI
+
+    @Composable
+    private fun PlayerUi() {
+        val showing by controls
+        val pnl by panel
+        val err by error
+        Box(
+            Modifier.fillMaxSize().background(Color.Black)
+                .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {
+                    if (controls.value) controls.value = false else showControls()
+                }
+        ) {
+            AndroidView(factory = { container }, modifier = Modifier.fillMaxSize())
+
+            if (buffering.value && err == null) {
+                CircularProgressIndicator(color = Tc.accent, strokeWidth = 3.dp, modifier = Modifier.align(Alignment.Center).size(54.dp))
+            }
+
+            AnimatedVisibility(showing || err != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
+                Controls()
+            }
+
+            if (err != null) ErrorBox(err!!, Modifier.align(Alignment.Center))
+
+            toast.value?.let { t ->
+                Text(
+                    t, color = Color.White, style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.align(Alignment.TopCenter).padding(top = 28.dp)
+                        .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(50)).padding(horizontal = 16.dp, vertical = 8.dp),
+                )
+            }
+            seekPreview.value?.let { s ->
+                if (!showing) Text(
+                    fmt(s) + " / " + fmt(dur.value), color = Color.White, style = MaterialTheme.typography.titleLarge,
+                    modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(16.dp),
+                )
+            }
+            if (pnl != Panel.NONE) SidePanel(pnl, Modifier.align(Alignment.CenterEnd))
+        }
+    }
+
+    @Composable
+    private fun Controls() {
+        LaunchedEffect(Unit) { delay(80); runCatching { playFocus.requestFocus() } }
+        Box(Modifier.fillMaxSize()) {
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.85f)))))
+            // top bar
+            Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 22.dp), verticalAlignment = Alignment.CenterVertically) {
+                if (!tv) CtlButton(Icons.Filled.ArrowBack, "Back") { finish() }
+                channelLogo.value?.let { AsyncImage(it, null, modifier = Modifier.size(54.dp, 36.dp).padding(end = 12.dp)) }
+                Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                    Text(title.value, style = MaterialTheme.typography.headlineSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    subtitle.value?.let { Text(it, color = Tc.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
+                }
+                if (live.value) Text("● LIVE", color = Tc.accent, style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.width(14.dp))
+                Text(engineName.value, color = Tc.faint, style = MaterialTheme.typography.labelSmall)
+            }
+            // bottom
+            Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 28.dp, vertical = 20.dp)) {
+                if (!live.value) {
+                    val d = dur.value.coerceAtLeast(1)
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        Text(fmt(pos.value), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                        Slider(
+                            value = (pos.value.toFloat() / d).coerceIn(0f, 1f),
+                            onValueChange = { f -> seekPreview.value = (f * d).toLong(); pos.value = (f * d).toLong(); lastInteraction = System.currentTimeMillis() },
+                            onValueChangeFinished = { seekPreview.value?.let { engine?.seekTo(it) }; seekPreview.value = null },
+                            colors = SliderDefaults.colors(thumbColor = Tc.accent, activeTrackColor = Tc.accent, inactiveTrackColor = Color.White.copy(alpha = 0.25f)),
+                            modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
+                        )
+                        Text(fmt(dur.value), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                    }
+                }
+                Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    val isLive = req.channels != null
+                    if (isLive) CtlButton(Icons.Filled.SkipPrevious, "Prev channel") { playChannel(channelIndex.value - 1) }
+                    else CtlButton(Icons.Filled.Replay10, "Back 10s") { seekBy(-10_000) }
+                    CtlButton(if (playing.value) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing.value) "Pause" else "Play", big = true, focus = playFocus) { togglePlay() }
+                    if (isLive) CtlButton(Icons.Filled.SkipNext, "Next channel") { playChannel(channelIndex.value + 1) }
+                    else CtlButton(Icons.Filled.Forward10, "Forward 10s") { seekBy(10_000) }
+                    if (!isLive && queueIndex.value + 1 < req.queue.size) CtlButton(Icons.Filled.SkipNext, "Next episode") { saveProgress(); playQueue(queueIndex.value + 1, false) }
+                    Spacer(Modifier.weight(1f))
+                    if (isLive) CtlButton(Icons.Filled.List, "Channels") { panel.value = Panel.CHANNELS }
+                    else if (req.queue.size > 1) CtlButton(Icons.Filled.List, "Episodes") { panel.value = Panel.EPISODES }
+                    CtlButton(Icons.Filled.Audiotrack, "Audio") { panel.value = Panel.AUDIO }
+                    CtlButton(Icons.Filled.Subtitles, "Subtitles") { panel.value = Panel.SUBS }
+                    if (!isLive) CtlButton(Icons.Filled.Speed, "Speed") { panel.value = Panel.SPEED }
+                    CtlButton(Icons.Filled.AspectRatio, "Picture") { panel.value = Panel.FIT }
+                    CtlButton(Icons.Filled.Settings, "Engine") { switchEngine() }
+                }
+            }
+        }
+    }
+
+    @Composable
+    private fun CtlButton(icon: ImageVector, label: String, big: Boolean = false, focus: FocusRequester? = null, onClick: () -> Unit) {
+        val interaction = remember { MutableInteractionSource() }
+        val focused by interaction.collectIsFocusedAsState()
+        LaunchedEffect(focused) { if (focused) lastInteraction = System.currentTimeMillis() }
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+                    .clip(RoundedCornerShape(50))
+                    .background(if (focused) Color.White else Color.White.copy(alpha = if (big) 0.18f else 0.08f))
+                    .clickable(interactionSource = interaction, indication = null) { lastInteraction = System.currentTimeMillis(); onClick() }
+                    .padding(if (big) 14.dp else 10.dp),
+            ) {
+                Icon(icon, label, tint = if (focused) Color.Black else Color.White, modifier = Modifier.size(if (big) 34.dp else 24.dp))
+            }
+            if (focused && tv) Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+        }
+    }
+
+    @Composable
+    private fun ErrorBox(msg: String, modifier: Modifier) {
+        Column(
+            modifier.background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(16.dp)).padding(24.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Text("Can't play this", style = MaterialTheme.typography.titleLarge, color = Color.White)
+            Spacer(Modifier.height(6.dp))
+            Text(msg, color = Tc.muted, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(14.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                TextBtn("Retry") { retry() }
+                TextBtn(if (usingVlc) "Try built-in player" else "Try VLC engine") { switchEngine() }
+                if (req.channels != null) TextBtn("Next channel") { playChannel(channelIndex.value + 1) }
+                TextBtn("Close") { finish() }
+            }
+        }
+    }
+
+    @Composable
+    private fun TextBtn(label: String, onClick: () -> Unit) {
+        val interaction = remember { MutableInteractionSource() }
+        val focused by interaction.collectIsFocusedAsState()
+        Text(
+            label, color = if (focused) Color.Black else Color.White, style = MaterialTheme.typography.labelLarge,
+            modifier = Modifier.clip(RoundedCornerShape(50)).background(if (focused) Color.White else Tc.surface3)
+                .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+                .padding(horizontal = 16.dp, vertical = 9.dp),
+        )
+    }
+
+    @Composable
+    private fun SidePanel(p: Panel, modifier: Modifier) {
+        data class Opt(val label: String, val selected: Boolean, val action: () -> Unit)
+        val e = engine
+        val (heading, opts) = when (p) {
+            Panel.AUDIO -> "Audio" to (e?.audioTracks().orEmpty().map { t -> Opt(t.label, t.selected) { e?.selectAudio(t.id) } })
+            Panel.SUBS -> "Subtitles" to (listOf(Opt("Off", e?.subtitleTracks()?.none { it.selected } ?: true) { e?.selectSubtitle(null) }) +
+                e?.subtitleTracks().orEmpty().map { t -> Opt(t.label, t.selected) { e?.selectSubtitle(t.id) } })
+            Panel.SPEED -> "Speed" to listOf(0.75f, 1f, 1.25f, 1.5f, 2f).map { s -> Opt(if (s == 1f) "Normal" else "${s}x", speed.value == s) { speed.value = s; e?.setSpeed(s) } }
+            Panel.FIT -> "Picture" to Fit.entries.map { f -> Opt(f.label, fit.value == f) { fit.value = f; e?.setFit(f) } }
+            Panel.CHANNELS -> "Channels" to (req.channels.orEmpty().mapIndexed { i, c -> Opt(c.name, i == channelIndex.value) { playChannel(i) } })
+            Panel.EPISODES -> "Episodes" to req.queue.mapIndexed { i, q -> Opt(req.labels?.getOrNull(i) ?: q.title, i == queueIndex.value) { saveProgress(); playQueue(i, true) } }
+            Panel.NONE -> "" to emptyList()
+        }
+        val first = remember(p) { FocusRequester() }
+        val state = rememberLazyListState(initialFirstVisibleItemIndex = opts.indexOfFirst { it.selected }.coerceAtLeast(0))
+        LaunchedEffect(p) { delay(100); runCatching { first.requestFocus() } }
+        Column(
+            modifier.fillMaxHeight().width(if (tv) 360.dp else 300.dp).background(Color(0xF2101016)).padding(vertical = 24.dp)
+        ) {
+            Text(heading, style = MaterialTheme.typography.titleLarge, color = Color.White, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
+            if (opts.isEmpty()) Text("None available for this video", color = Tc.muted, modifier = Modifier.padding(22.dp))
+            LazyColumn(state = state, contentPadding = PaddingValues(horizontal = 12.dp, vertical = 6.dp)) {
+                itemsIndexed(opts) { i, o ->
+                    val interaction = remember { MutableInteractionSource() }
+                    val focused by interaction.collectIsFocusedAsState()
+                    val focusMod = if (o.selected || (i == 0 && opts.none { it.selected })) Modifier.focusRequester(first) else Modifier
+                    Row(
+                        focusMod.fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                            .background(if (focused) Color.White else Color.Transparent)
+                            .clickable(interactionSource = interaction, indication = null) {
+                                o.action()
+                                if (p != Panel.CHANNELS && p != Panel.EPISODES) panel.value = Panel.NONE
+                                else panel.value = Panel.NONE
+                                showControls()
+                            }
+                            .padding(horizontal = 14.dp, vertical = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                    ) {
+                        Box(Modifier.size(8.dp).background(if (o.selected) Tc.accent else Color.Transparent, RoundedCornerShape(50)))
+                        Spacer(Modifier.width(12.dp))
+                        Text(o.label, color = if (focused) Color.Black else Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                }
+            }
+        }
+    }
+
+    private fun fmt(ms: Long): String {
+        val s = (ms / 1000).coerceAtLeast(0)
+        val h = s / 3600; val m = (s % 3600) / 60; val sec = s % 60
+        return if (h > 0) String.format(Locale.US, "%d:%02d:%02d", h, m, sec) else String.format(Locale.US, "%02d:%02d", m, sec)
+    }
+}

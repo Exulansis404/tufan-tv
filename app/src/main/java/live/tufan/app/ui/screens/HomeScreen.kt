@@ -1,0 +1,178 @@
+package live.tufan.app.ui.screens
+
+import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.PaddingValues
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
+import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Info
+import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Text
+import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.getValue
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import kotlinx.coroutines.delay
+import live.tufan.app.data.Catalog
+import live.tufan.app.data.Channel
+import live.tufan.app.data.Store
+import live.tufan.app.model.MediaItem
+import live.tufan.app.model.Row as ContentRow
+import live.tufan.app.ui.Dest
+import live.tufan.app.ui.Nav
+import live.tufan.app.ui.PhoneTopBar
+import live.tufan.app.ui.Tab
+import live.tufan.app.ui.components.ChannelCard
+import live.tufan.app.ui.components.ContinueCard
+import live.tufan.app.ui.components.ItemRow
+import live.tufan.app.ui.components.PillButton
+import live.tufan.app.ui.components.Poster
+import live.tufan.app.ui.components.SectionTitle
+import live.tufan.app.ui.components.screenPad
+import live.tufan.app.ui.theme.LocalIsTv
+import live.tufan.app.ui.theme.Tc
+
+/** Keeps loaded feeds alive between screens so going back is instant. */
+object Feeds {
+    private val pagers = HashMap<String, Catalog.Pager>()
+    fun pager(key: String): Catalog.Pager? {
+        Catalog.feedDef(key) ?: return null
+        return pagers.getOrPut(key) { Catalog.Pager(Catalog.feedDef(key)!!) }
+    }
+
+    var extras: List<ContentRow>? = null
+    var channels: List<Channel>? = null
+}
+
+@Composable
+fun FeedRow(key: String, titleOverride: String? = null) {
+    val ctx = LocalContext.current
+    val pager = remember(key) { Feeds.pager(key) } ?: return
+    var items by remember(key) { mutableStateOf(pager.items.toList()) }
+    LaunchedEffect(key) {
+        if (items.isEmpty()) items = runCatching { pager.loadMore() }.getOrDefault(emptyList())
+    }
+    ItemRow(titleOverride ?: pager.def.title, items.take(30), onItem = { Nav.open(ctx, it) }, onMore = { Nav.push(Dest.Grid(key)) })
+}
+
+@Composable
+fun HomeScreen() {
+    val ctx = LocalContext.current
+    var extras by remember { mutableStateOf(Feeds.extras ?: emptyList()) }
+    var channels by remember { mutableStateOf(Feeds.channels ?: emptyList()) }
+    var hero by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
+    LaunchedEffect(Unit) {
+        if (Feeds.extras == null) {
+            extras = runCatching { Catalog.homeExtras() }.getOrDefault(emptyList())
+            Feeds.extras = extras
+        }
+    }
+    LaunchedEffect(Unit) {
+        if (Feeds.channels == null) {
+            channels = runCatching { Catalog.channels() }.getOrDefault(emptyList())
+            Feeds.channels = channels
+        }
+    }
+    LaunchedEffect(extras) {
+        val fromExtras = extras.flatMap { it.items }.distinctBy { it.key }.take(8)
+        hero = fromExtras.ifEmpty {
+            Feeds.pager("m_latest")?.let { p -> (if (p.items.isEmpty()) runCatching { p.loadMore() }.getOrDefault(emptyList()) else p.items).take(8) } ?: emptyList()
+        }
+    }
+
+    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+        item { PhoneTopBar() }
+        item { Hero(hero) }
+        if (Store.history.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    SectionTitle("Continue watching")
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) { items(Store.history.take(15), key = { it.item.key }) { h -> ContinueCard(h) { Nav.resume(ctx, h) } } }
+                }
+            }
+        }
+        if (channels.isNotEmpty()) {
+            item {
+                Column(Modifier.padding(vertical = 8.dp)) {
+                    SectionTitle("Live now", action = "All channels", onAction = { Nav.selectTab(Tab.Live) })
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    ) { items(channels.take(24), key = { it.key }) { ch -> ChannelCard(ch, { Nav.playChannel(ctx, ch, channels) }) } }
+                }
+            }
+        }
+        extras.forEach { r -> item(key = "x" + r.title) { ItemRow(r.title, r.items, onItem = { Nav.open(ctx, it) }) } }
+        listOf("m_latest", "s_latest", "m_hindi", "m_english", "m_south", "m_dubbed", "s_hindi", "m_bangla", "m_anim", "s_anime", "m_foreign")
+            .forEach { k -> item(key = k) { FeedRow(k) } }
+    }
+}
+
+@Composable
+private fun Hero(items: List<MediaItem>) {
+    val ctx = LocalContext.current
+    val tv = LocalIsTv.current
+    if (items.isEmpty()) {
+        Spacer(Modifier.height(if (tv) 24.dp else 8.dp)); return
+    }
+    var index by remember { mutableStateOf(0) }
+    LaunchedEffect(items) {
+        while (true) { delay(8000); index = (index + 1) % items.size }
+    }
+    val item = items[index % items.size]
+    Box(Modifier.fillMaxWidth().height(if (tv) 330.dp else 240.dp)) {
+        Crossfade(item, label = "hero") { it2 ->
+            Poster(it2, Modifier.fillMaxSize(), wantBackdrop = true)
+        }
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Tc.bg.copy(alpha = 0.6f), Tc.bg), startY = 80f)))
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Tc.bg.copy(alpha = 0.92f), Color.Transparent), endX = 1100f)))
+        Column(
+            Modifier.align(Alignment.BottomStart).padding(start = screenPad(), bottom = 18.dp, end = screenPad()).widthIn(max = 560.dp)
+        ) {
+            Text("FEATURED", color = Tc.accent, style = MaterialTheme.typography.labelSmall)
+            Spacer(Modifier.height(4.dp))
+            Text(item.title, style = if (tv) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineMedium, maxLines = 2, overflow = TextOverflow.Ellipsis)
+            val meta = listOfNotNull(item.year, item.quality, if (item.kind == live.tufan.app.model.Kind.SERIES) "Series" else "Movie").joinToString("  ·  ")
+            Text(meta, color = Tc.muted, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(12.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton("Watch", onClick = { Nav.open(ctx, item) }, icon = Icons.Filled.PlayArrow, primary = true)
+                PillButton("More info", onClick = { Nav.open(ctx, item) }, icon = Icons.Filled.Info)
+            }
+            Spacer(Modifier.height(10.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+                items.indices.forEach { i ->
+                    Box(Modifier.width(if (i == index % items.size) 18.dp else 6.dp).height(4.dp)
+                        .background(if (i == index % items.size) Color.White else Color.White.copy(alpha = 0.3f), RoundedCornerShape(2.dp)))
+                }
+            }
+        }
+    }
+}

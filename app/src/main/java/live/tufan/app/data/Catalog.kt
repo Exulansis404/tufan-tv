@@ -1,0 +1,277 @@
+package live.tufan.app.data
+
+import androidx.compose.runtime.mutableStateMapOf
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
+import kotlinx.coroutines.coroutineScope
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.sync.Mutex
+import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.withTimeoutOrNull
+import live.tufan.app.model.Detail
+import live.tufan.app.model.Kind
+import live.tufan.app.model.MediaItem
+import live.tufan.app.model.Page
+import live.tufan.app.model.Playable
+import live.tufan.app.model.Row
+import live.tufan.app.net.Http
+import live.tufan.app.sources.ChannelGroups
+import live.tufan.app.sources.CircleSource
+import live.tufan.app.sources.DflixSource
+import live.tufan.app.sources.FileServerSource
+import live.tufan.app.sources.FtpBdSource
+import live.tufan.app.sources.LiveListSource
+import live.tufan.app.sources.MovieHaatSource
+import live.tufan.app.sources.MovieMazicSource
+import live.tufan.app.sources.RelaxSource
+import live.tufan.app.sources.Source
+import live.tufan.app.util.Names
+
+/** A list shown in the app that is stitched together from several sources. */
+data class FeedDef(
+    val key: String,
+    val title: String,
+    val kind: Kind,
+    val parts: List<Pair<String, String>>,
+)
+
+/** One live channel, possibly available from several providers (used as fallbacks). */
+data class Channel(
+    val name: String,
+    val logo: String?,
+    val group: String,
+    val streams: List<MediaItem>,
+) {
+    val key: String get() = ChannelGroups.channelKey(name)
+}
+
+/** Holds every source and stitches their content into one catalogue. */
+object Catalog {
+    val scope = CoroutineScope(SupervisorJob() + Dispatchers.IO)
+
+    val circle = CircleSource()
+    val mazic = MovieMazicSource()
+    val haat = MovieHaatSource()
+    val dflix = DflixSource()
+    val ftpbd = FtpBdSource()
+    val relax = RelaxSource()
+    val files = FileServerSource()
+    private val live1 = LiveListSource("live1", "Live A", "http://172.19.17.28/")
+    private val live2 = LiveListSource("live2", "Live B", "http://172.19.17.202:8090/")
+    private val live4 = LiveListSource("live4", "Live C", "http://live.cityplex.live/")
+    private val live6 = LiveListSource("live6", "Live D", "http://splex.live/")
+
+    val all: List<Source> = listOf(circle, mazic, haat, dflix, ftpbd, relax, files, live1, live2, live4, live6)
+    private val byId = all.associateBy { it.id }
+    private val vodSources = listOf(circle, mazic, haat, dflix, ftpbd, relax)
+    private val liveSources = listOf(live1, live2, mazic, live4, live6)
+
+    fun source(id: String?): Source? = id?.let { byId[it] }
+
+    /** null = not checked yet, true = reachable, false = offline. */
+    val status = mutableStateMapOf<String, Boolean>()
+
+    fun init() {
+        refreshStatus()
+        scope.launch { files.loadCircleIndexes() }
+    }
+
+    fun refreshStatus() {
+        all.forEach { s ->
+            scope.launch {
+                val ok = withTimeoutOrNull(7000) { Http.reachable(s.probeUrl) } ?: false
+                status[s.id] = ok
+            }
+        }
+    }
+
+    private fun usable(id: String): Boolean = status[id] != false && !Store.hiddenSources.contains(id)
+
+    // ---------------------------------------------------------------- feeds
+
+    val movieFeeds = listOf(
+        FeedDef("m_latest", "Latest movies", Kind.MOVIE, listOf("mazic" to "movies", "circle" to "6", "ftpbd" to "movie", "haat" to "english", "dflix" to "recent", "relax" to "movie")),
+        FeedDef("m_hindi", "Hindi movies", Kind.MOVIE, listOf("circle" to "2", "haat" to "indian", "relax" to "movie:224")),
+        FeedDef("m_english", "Hollywood", Kind.MOVIE, listOf("circle" to "6", "haat" to "english", "relax" to "movie:223")),
+        FeedDef("m_dubbed", "Hindi dubbed", Kind.MOVIE, listOf("circle" to "7", "circle" to "3")),
+        FeedDef("m_south", "South Indian", Kind.MOVIE, listOf("circle" to "4", "relax" to "movie:225")),
+        FeedDef("m_bangla", "Bangla movies", Kind.MOVIE, listOf("relax" to "movie:226", "haat" to "bangla")),
+        FeedDef("m_anim", "Animation", Kind.MOVIE, listOf("circle" to "1", "circle" to "20")),
+        FeedDef("m_foreign", "World cinema", Kind.MOVIE, listOf("circle" to "8", "relax" to "movie:227")),
+        FeedDef("m_action", "Action", Kind.MOVIE, listOf("dflix" to "genre:Action", "relax" to "movie:86")),
+        FeedDef("m_thriller", "Thriller", Kind.MOVIE, listOf("dflix" to "genre:Thriller", "relax" to "movie:183")),
+        FeedDef("m_comedy", "Comedy", Kind.MOVIE, listOf("dflix" to "genre:Comedy", "relax" to "movie:111")),
+        FeedDef("m_horror", "Horror", Kind.MOVIE, listOf("dflix" to "genre:Horror", "relax" to "movie:146")),
+        FeedDef("m_romance", "Romance", Kind.MOVIE, listOf("dflix" to "genre:Romance", "relax" to "movie:171")),
+        FeedDef("m_docu", "Documentary", Kind.MOVIE, listOf("circle" to "85", "relax" to "movie:121")),
+    )
+
+    val seriesFeeds = listOf(
+        FeedDef("s_latest", "New episodes & series", Kind.SERIES, listOf("mazic" to "series", "circle" to "9", "ftpbd" to "tv", "haat" to "series", "relax" to "tv")),
+        FeedDef("s_english", "English series", Kind.SERIES, listOf("circle" to "9", "haat" to "series")),
+        FeedDef("s_hindi", "Hindi web series", Kind.SERIES, listOf("dflix" to "series:Hindi", "circle" to "5")),
+        FeedDef("s_dubbed", "Dubbed series", Kind.SERIES, listOf("circle" to "22", "dflix" to "series:Dubbed")),
+        FeedDef("s_bangla", "Bangla series", Kind.SERIES, listOf("dflix" to "series:Bangla")),
+        FeedDef("s_anime", "Anime & animation", Kind.SERIES, listOf("circle" to "21", "dflix" to "series:Animation")),
+        FeedDef("s_south", "South series", Kind.SERIES, listOf("dflix" to "series:South")),
+        FeedDef("s_foreign", "World series", Kind.SERIES, listOf("dflix" to "series:Foreign")),
+        FeedDef("s_indiantv", "Indian TV shows", Kind.SERIES, listOf("circle" to "238")),
+    )
+
+    fun feedDef(key: String): FeedDef? = (movieFeeds + seriesFeeds).firstOrNull { it.key == key }
+
+    /** Merges paged lists from several sources, newest-first, without duplicates. */
+    class Pager(val def: FeedDef) {
+        private class Part(val sourceId: String, val feedId: String, var page: Int = 1, var done: Boolean = false)
+
+        private val parts = def.parts.map { Part(it.first, it.second) }
+        private val seen = HashSet<String>()
+        private val mutex = Mutex()
+        val items = mutableListOf<MediaItem>()
+        val hasMore: Boolean get() = parts.any { !it.done && Catalog.usable(it.sourceId) }
+
+        suspend fun loadMore(): List<MediaItem> {
+          mutex.withLock {
+            val active = parts.filter { !it.done && Catalog.usable(it.sourceId) }
+            if (active.isEmpty()) return items.toList()
+            val results: List<List<MediaItem>> = coroutineScope {
+                active.map { p ->
+                    async {
+                        val src = Catalog.source(p.sourceId) ?: return@async emptyList<MediaItem>()
+                        val page: Page? = withTimeoutOrNull(15000) { runCatching { src.feed(p.feedId, p.page) }.getOrNull() }
+                        if (page == null) { p.done = true; emptyList() } else {
+                            p.page++
+                            if (!page.hasMore || page.items.isEmpty()) p.done = true
+                            page.items
+                        }
+                    }
+                }.awaitAll()
+            }
+            // interleave round-robin so no single site dominates
+            val maxLen = results.maxOfOrNull { it.size } ?: 0
+            for (i in 0 until maxLen) for (r in results) {
+                val it2 = r.getOrNull(i) ?: continue
+                remember(it2)
+                val k = Names.mergeKey(it2.title, it2.year)
+                if (seen.add(k)) items += it2
+            }
+            return items.toList()
+          }
+        }
+    }
+
+    // ------------------------------------------------- merged duplicates
+
+    private val alternates = HashMap<String, LinkedHashMap<String, MediaItem>>()
+
+    fun remember(item: MediaItem) {
+        if (item.kind != Kind.MOVIE && item.kind != Kind.SERIES) return
+        val k = Names.mergeKey(item.title, item.year)
+        synchronized(alternates) { alternates.getOrPut(k) { LinkedHashMap() }.putIfAbsent(item.key, item) }
+    }
+
+    /** Same title on other servers: from what has been seen plus a quick search. */
+    suspend fun alternatesFor(item: MediaItem): List<MediaItem> = coroutineScope {
+        val key = Names.mergeKey(item.title, item.year)
+        val keyNoYear = Names.mergeKey(item.title, null)
+        val found = LinkedHashMap<String, MediaItem>()
+        synchronized(alternates) { alternates[key]?.values?.forEach { found[it.key] = it } }
+        val others = vodSources.filter { it.id != item.sourceId && usable(it.id) }
+        others.map { s ->
+            async { withTimeoutOrNull(8000) { runCatching { s.search(item.title) }.getOrNull() } ?: emptyList() }
+        }.awaitAll().flatten().forEach { r ->
+            if (r.kind != item.kind) return@forEach
+            val sameTitle = Names.mergeKey(r.title, null) == keyNoYear
+            val yearOk = item.year == null || r.year == null || r.year == item.year
+            if (sameTitle && yearOk) { found.putIfAbsent(r.key, r); remember(r) }
+        }
+        found.values.filter { it.key != item.key }
+    }
+
+    // ------------------------------------------------------------- home
+
+    suspend fun homeExtras(): List<Row> = coroutineScope {
+        listOf(circle, haat).filter { usable(it.id) }.map { s ->
+            async { withTimeoutOrNull(12000) { runCatching { s.homeRows() }.getOrNull() } ?: emptyList() }
+        }.awaitAll().flatten().onEach { r -> r.items.forEach(::remember) }
+    }
+
+    // ------------------------------------------------------------ search
+
+    data class SearchResult(val titles: List<MediaItem>, val files: List<MediaItem>, val channels: List<Channel>)
+
+    suspend fun search(query: String): SearchResult = coroutineScope {
+        val q = query.trim()
+        val chJob = async { runCatching { channels() }.getOrDefault(emptyList()) }
+        val jobs = vodSources.filter { usable(it.id) }.map { s ->
+            async { withTimeoutOrNull(12000) { runCatching { s.search(q) }.getOrNull() } ?: emptyList() }
+        }
+        val fileJob = async { if (usable(files.id)) withTimeoutOrNull(12000) { runCatching { files.search(q) }.getOrNull() } ?: emptyList() else emptyList() }
+        val lists = jobs.awaitAll()
+        val merged = LinkedHashMap<String, MediaItem>()
+        val maxLen = lists.maxOfOrNull { it.size } ?: 0
+        for (i in 0 until maxLen) for (l in lists) {
+            val it2 = l.getOrNull(i) ?: continue
+            remember(it2)
+            val k = Names.mergeKey(it2.title, it2.year)
+            val existing = merged[k]
+            if (existing == null || (existing.poster == null && it2.poster != null)) merged[k] = it2
+        }
+        val ql = q.lowercase()
+        val ranked = merged.values.sortedWith(compareBy<MediaItem>(
+            { if (it.title.lowercase() == ql) 0 else if (it.title.lowercase().startsWith(ql)) 1 else if (it.title.lowercase().contains(ql)) 2 else 3 },
+            { -(it.year?.toIntOrNull() ?: 0) },
+        ))
+        val chs = chJob.await().filter { it.name.lowercase().contains(ql) }
+        SearchResult(ranked, fileJob.await(), chs)
+    }
+
+    // ------------------------------------------------------------- live
+
+    private var channelCache: Pair<Long, List<Channel>>? = null
+    private val chLock = Mutex()
+
+    suspend fun channels(force: Boolean = false): List<Channel> {
+      chLock.withLock {
+        channelCache?.let { (t, v) -> if (!force && System.currentTimeMillis() - t < 15 * 60_000 && v.isNotEmpty()) return v }
+        val lists = coroutineScope {
+            liveSources.filter { usable(it.id) }.map { s ->
+                async { withTimeoutOrNull(15000) { runCatching { s.channels() }.getOrNull() } ?: emptyList() }
+            }.awaitAll()
+        }
+        val merged = LinkedHashMap<String, MutableList<MediaItem>>()
+        lists.flatten().forEach { c -> merged.getOrPut(ChannelGroups.channelKey(c.title).ifBlank { c.title }) { mutableListOf() } += c }
+        val out = merged.values.map { streams ->
+            val first = streams.first()
+            Channel(
+                name = streams.maxByOrNull { s -> if (s.title.any { it.isLowerCase() }) 1 else 0 }?.title ?: first.title,
+                logo = streams.firstNotNullOfOrNull { it.poster },
+                group = streams.firstOrNull { it.group != "Other" }?.group ?: first.group ?: "Other",
+                streams = streams,
+            )
+        }.sortedWith(compareBy({ ChannelGroups.order.indexOf(it.group).let { i -> if (i < 0) 99 else i } }, { it.name.lowercase() }))
+        if (out.isNotEmpty()) channelCache = System.currentTimeMillis() to out
+        return out
+      }
+    }
+
+    fun channelPlayables(ch: Channel): List<Playable> = ch.streams.mapNotNull { s ->
+        source(s.sourceId)?.playableFor(s)?.copy(title = ch.name)
+    }
+
+    // ------------------------------------------------------- details
+
+    suspend fun detail(item: MediaItem): Detail {
+        val s = source(item.sourceId) ?: return Detail(item)
+        return s.detail(item)
+    }
+
+    suspend fun resolve(p: Playable): Playable {
+        if (p.resolveRef == null) return p
+        val s = source(p.sourceId) ?: return p
+        return s.resolve(p)
+    }
+}
