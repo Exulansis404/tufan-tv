@@ -42,6 +42,17 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.foundation.combinedClickable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Star
+import live.tufan.app.data.Store
+import live.tufan.app.ui.Nav
+import live.tufan.app.util.Names
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.Shape
@@ -63,12 +74,14 @@ import live.tufan.app.ui.theme.Tc
 import kotlin.math.abs
 
 /** Base for every focusable tile: scales up and gets an accent ring when focused on TV. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
 fun FocusCard(
     onClick: () -> Unit,
     modifier: Modifier = Modifier,
     shape: Shape = RoundedCornerShape(10.dp),
     onFocus: ((Boolean) -> Unit)? = null,
+    onLongClick: (() -> Unit)? = null,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
@@ -80,7 +93,13 @@ fun FocusCard(
             .scale(scale)
             .clip(shape)
             .border(if (focused) 2.5.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .onKeyEvent { ev ->
+                // Remote "Menu" / "Options" key opens the same actions as a long-press.
+                if (onLongClick != null && ev.type == KeyEventType.KeyUp && (ev.key == Key.Menu || ev.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_MENU)) {
+                    onLongClick(); true
+                } else false
+            }
+            .combinedClickable(interactionSource = interaction, indication = null, onLongClick = onLongClick, onClick = onClick)
     ) { content(focused) }
 }
 
@@ -151,6 +170,24 @@ fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifi
                     maxLines = 1,
                 )
             }
+            @Suppress("UNUSED_VARIABLE") val tick = Store.progressVersion.value
+            val progress = if (item.kind == Kind.MOVIE || item.kind == Kind.SERIES) Store.itemProgress(item) else 0f
+            if (progress >= 1f) {
+                Icon(
+                    Icons.Filled.CheckCircle, "Watched", tint = Tc.green,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(5.dp).size(20.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(50)),
+                )
+            } else if (progress > 0f) {
+                LinearProgressIndicator(
+                    progress = { progress }, color = Tc.accent, trackColor = Color.Black.copy(alpha = 0.5f),
+                    modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
+                )
+            } else if (Store.isNew(item.kind.name + ":" + Names.titleKey(item.title))) {
+                Text(
+                    "NEW", style = MaterialTheme.typography.labelSmall, color = Color.White,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).background(Tc.accent, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 2.dp),
+                )
+            }
         }
         Spacer(Modifier.height(6.dp))
         Text(item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis, color = Tc.text)
@@ -164,7 +201,13 @@ fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifi
 fun ContinueCard(h: HistoryEntry, onClick: () -> Unit) {
     val w = if (LocalIsTv.current) 260.dp else 220.dp
     Column(Modifier.width(w)) {
-        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f)) { _ ->
+        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), onLongClick = {
+            Nav.showMenu(
+                h.item.title,
+                "Remove from Continue watching" to { Store.removeHistory(h.item) },
+                "Mark as watched" to { Store.removeHistory(h.item); Store.markItemWatched(h.item) },
+            )
+        }) { _ ->
             Poster(h.item, Modifier.fillMaxSize(), wantBackdrop = true)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))))
             Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(40.dp)
@@ -216,11 +259,17 @@ fun ChannelLogo(ch: Channel, modifier: Modifier = Modifier, focused: Boolean = f
 }
 
 @Composable
-fun ChannelCard(ch: Channel, onClick: () -> Unit, modifier: Modifier = Modifier) {
+fun ChannelCard(ch: Channel, onClick: () -> Unit, modifier: Modifier = Modifier, number: Int? = null) {
     val w = if (LocalIsTv.current) 176.dp else 150.dp
     val accent = groupColor(ch.group)
+    val fav = Store.favChannels.contains(ch.key)
     Column(modifier.width(w)) {
-        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 11f), shape = RoundedCornerShape(16.dp)) { focused ->
+        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 11f), shape = RoundedCornerShape(16.dp), onLongClick = {
+            Nav.showMenu(
+                ch.name,
+                (if (fav) "Remove from favourite channels" else "Add to favourite channels") to { Store.toggleFavChannel(ch.key) },
+            )
+        }) { focused ->
             Box(
                 Modifier.fillMaxSize()
                     .background(Brush.linearGradient(listOf(if (focused) accent.copy(alpha = 0.55f) else Tc.surface2, Tc.surface)))
@@ -237,10 +286,11 @@ fun ChannelCard(ch: Channel, onClick: () -> Unit, modifier: Modifier = Modifier)
                     Spacer(Modifier.width(4.dp))
                     Text("LIVE", style = MaterialTheme.typography.labelSmall, color = Color.White)
                 }
+                if (fav) Icon(Icons.Filled.Star, "Favourite", tint = Tc.gold, modifier = Modifier.align(Alignment.TopEnd).size(18.dp))
             }
         }
         Spacer(Modifier.height(6.dp))
-        Text(ch.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text((if (number != null) "$number  " else "") + ch.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(6.dp).background(accent, RoundedCornerShape(50)))
             Spacer(Modifier.width(5.dp))

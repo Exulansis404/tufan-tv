@@ -29,6 +29,7 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.statusBarsPadding
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Bookmark
@@ -36,6 +37,7 @@ import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.LiveTv
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material.icons.filled.Settings
 import androidx.compose.material.icons.filled.Storage
 import androidx.compose.material.icons.filled.Tv
@@ -53,6 +55,9 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.focus.focusRequester
+import kotlinx.coroutines.launch
+import live.tufan.app.data.Catalog
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalContext
@@ -82,6 +87,20 @@ class MainActivity : ComponentActivity() {
             Thread { live.tufan.app.util.Diag.selfTest() }.start()
         }
         val crash = live.tufan.app.util.Diag.takeCrash()
+        // Optionally jump straight back into the last live channel on TV.
+        if (savedInstanceState == null && intent?.getStringExtra("tab") == null && tv &&
+            live.tufan.app.data.Store.startWithLastChannel.value && crash == null
+        ) {
+            val last = live.tufan.app.data.Store.lastChannel
+            if (last != null) Catalog.scope.launch {
+                val all = runCatching { Catalog.channels() }.getOrDefault(emptyList())
+                val ch = all.firstOrNull { it.key == last }
+                if (ch != null) kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) {
+                    Nav.selectTab(Tab.Live)
+                    Nav.playChannel(this@MainActivity, ch, all)
+                }
+            }
+        }
         setContent {
             TufanTheme {
                 CompositionLocalProvider(LocalIsTv provides tv) {
@@ -90,6 +109,13 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+    }
+
+    override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
+        if (event.action == android.view.KeyEvent.ACTION_UP && event.keyCode == android.view.KeyEvent.KEYCODE_SEARCH) {
+            Nav.selectTab(Tab.Search); return true
+        }
+        return super.dispatchKeyEvent(event)
     }
 
     companion object {
@@ -134,6 +160,7 @@ private fun Root() {
             }
         }
         UpdateDialog()
+        ActionMenu()
     }
 }
 
@@ -232,7 +259,7 @@ private fun PhoneBar(selected: Tab) {
 
 /** Top bar for phone screens: logo + search + my list + settings. */
 @Composable
-fun PhoneTopBar(title: String? = null) {
+fun PhoneTopBar(title: String? = null, onRefresh: (() -> Unit)? = null) {
     if (LocalIsTv.current) return
     Row(
         Modifier.fillMaxWidth().padding(start = 16.dp, end = 8.dp, top = 10.dp, bottom = 4.dp),
@@ -241,6 +268,9 @@ fun PhoneTopBar(title: String? = null) {
         if (title == null) Image(painterResource(R.drawable.logo_full), "Tufan", modifier = Modifier.height(30.dp))
         else Text(title, style = MaterialTheme.typography.headlineSmall)
         Spacer(Modifier.weight(1f))
+        if (onRefresh != null) {
+            Icon(Icons.Filled.Refresh, "Refresh", tint = Color.White, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { onRefresh() }.padding(10.dp).size(24.dp))
+        }
         listOf(Tab.Search to Icons.Filled.Search, Tab.MyList to Icons.Filled.Bookmark, Tab.Settings to Icons.Filled.Settings).forEach { (t, ic) ->
             Icon(ic, t.label, tint = Color.White, modifier = Modifier.clip(RoundedCornerShape(50)).clickable { Nav.selectTab(t) }.padding(10.dp).size(24.dp))
         }
@@ -268,6 +298,35 @@ private fun CrashReport(text: String) {
             }
             Spacer(Modifier.height(12.dp))
             live.tufan.app.ui.components.PillButton("Close", onClick = { open = false }, primary = true)
+        }
+    }
+}
+
+/** Pop-up list for long-press / Menu-key actions. */
+@Composable
+private fun ActionMenu() {
+    val spec = Nav.menu.value ?: return
+    BackHandler { Nav.menu.value = null }
+    val first = remember(spec) { androidx.compose.ui.focus.FocusRequester() }
+    androidx.compose.runtime.LaunchedEffect(spec) { kotlinx.coroutines.delay(100); runCatching { first.requestFocus() } }
+    Box(
+        Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)).clickable { Nav.menu.value = null },
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(Modifier.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth().background(Tc.surface, RoundedCornerShape(16.dp)).padding(vertical = 14.dp)) {
+            Text(spec.title, style = MaterialTheme.typography.titleMedium, color = Tc.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp), maxLines = 1)
+            (spec.options + ("Cancel" to {})).forEachIndexed { i, (label, action) ->
+                val interaction = remember { MutableInteractionSource() }
+                val focused by interaction.collectIsFocusedAsState()
+                Text(
+                    label, color = if (focused) Color.Black else Color.White, style = MaterialTheme.typography.titleMedium,
+                    modifier = Modifier.then(if (i == 0) Modifier.focusRequester(first) else Modifier)
+                        .padding(horizontal = 8.dp).fillMaxWidth().clip(RoundedCornerShape(10.dp))
+                        .background(if (focused) Color.White else Color.Transparent)
+                        .clickable(interactionSource = interaction, indication = null) { Nav.menu.value = null; action() }
+                        .padding(horizontal = 14.dp, vertical = 13.dp),
+                )
+            }
         }
     }
 }

@@ -28,6 +28,7 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Search
+import androidx.compose.material.icons.filled.Mic
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
@@ -104,11 +105,37 @@ fun SearchScreen() {
     }
     LaunchedEffect(Unit) { if (!tv && result == null) runCatching { focus.requestFocus() } }
 
+    // Voice search (remote / phone microphone)
+    val voiceIntent = remember {
+        android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_LANGUAGE_MODEL, android.speech.RecognizerIntent.LANGUAGE_MODEL_FREE_FORM)
+            .putExtra(android.speech.RecognizerIntent.EXTRA_PROMPT, "Say a movie, series or channel")
+    }
+    val canVoice = remember { voiceIntent.resolveActivity(ctx.packageManager) != null }
+    val voice = androidx.activity.compose.rememberLauncherForActivityResult(
+        androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
+    ) { r ->
+        val text = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
+        if (!text.isNullOrBlank()) { query = text; run(text, debounce = false) }
+    }
+    val micIcon: (@Composable () -> Unit)? = if (canVoice) {
+        {
+            Icon(
+                Icons.Filled.Mic, "Voice search", tint = Color.White,
+                modifier = Modifier.clip(RoundedCornerShape(50)).clickable { runCatching { voice.launch(voiceIntent) } }.padding(8.dp),
+            )
+        }
+    } else null
+
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
         item { PhoneTopBar("Search") }
         item {
             Column(Modifier.padding(horizontal = screenPad(), vertical = if (tv) 28.dp else 8.dp)) {
                 if (tv) Text("Search everything", style = MaterialTheme.typography.headlineMedium)
+                if (tv && canVoice) {
+                    Spacer(Modifier.height(10.dp))
+                    PillButton("Voice search", onClick = { runCatching { voice.launch(voiceIntent) } }, icon = Icons.Filled.Mic, primary = true)
+                }
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = query,
@@ -116,6 +143,7 @@ fun SearchScreen() {
                     modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp).focusRequester(focus),
                     placeholder = { Text("Movies, series, channels…", color = Tc.muted) },
                     leadingIcon = { Icon(Icons.Filled.Search, null, tint = Tc.muted) },
+                    trailingIcon = micIcon,
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
@@ -233,6 +261,16 @@ fun SettingsScreen() {
                     }
                 }
             }
+        }
+
+        item { Header("Live TV") }
+        item {
+            SettingRow(
+                title = "Open the last channel when Tufan starts",
+                sub = if (Store.startWithLastChannel.value) "On" else "Off",
+                dot = if (Store.startWithLastChannel.value) Tc.green else Tc.faint,
+                action = if (Store.startWithLastChannel.value) "Turn off" else "Turn on",
+            ) { Store.setStartWithLastChannel(!Store.startWithLastChannel.value) }
         }
 
         item { Header("Servers") }

@@ -29,6 +29,13 @@ object Store {
     val engine = mutableStateOf("auto")          // auto | exo | vlc
     val tmdbKey = mutableStateOf("")
     val hiddenSources = mutableStateListOf<String>()
+    val favChannels = mutableStateListOf<String>()
+    val startWithLastChannel = mutableStateOf(false)
+    /** Bumped whenever watch progress changes so posters/episode rows refresh. */
+    val progressVersion = mutableStateOf(0)
+    private val firstSeen = HashMap<String, Long>()
+    private var firstSeenBaseline = 0L
+    private var firstSeenDirty = 0
 
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("tufan", Context.MODE_PRIVATE)
@@ -47,6 +54,18 @@ object Store {
                     o.optString("e").ifBlank { null }, o.optString("u").ifBlank { null }, o.optLong("t"),
                 )
             }
+        }
+        runCatching {
+            val a = JSONArray(prefs.getString("favch", "[]"))
+            for (i in 0 until a.length()) favChannels += a.getString(i)
+        }
+        startWithLastChannel.value = prefs.getBoolean("startLast", live.tufan.app.ui.MainActivity.isTv(ctx))
+        runCatching {
+            val o = JSONObject(prefs.getString("seen", "{}") ?: "{}")
+            o.keys().forEach { k -> firstSeen[k] = o.optLong(k) }
+        }
+        firstSeenBaseline = prefs.getLong("seenBase", 0L).let {
+            if (it == 0L) System.currentTimeMillis().also { now -> prefs.edit().putLong("seenBase", now).apply() } else it
         }
         runCatching {
             val a = JSONArray(prefs.getString("hidden", "[]"))
@@ -111,4 +130,100 @@ object Store {
     }
 
     fun metaCache(): SharedPreferences = prefs
+
+    // ------------------------------------------------------------ watch progress
+
+    private fun h(url: String) = url.hashCode().toString()
+
+    fun durationOf(url: String): Long = prefs.getLong("dur:" + h(url), 0L)
+
+    fun isWatched(url: String): Boolean = prefs.getBoolean("w:" + h(url), false)
+
+    /** 0..1 progress for one stream URL (episode or movie), 1 when watched. */
+    fun progressOf(url: String): Float {
+        if (isWatched(url)) return 1f
+        val d = durationOf(url); val p = resumePosition(url)
+        return if (d > 0 && p > 0) (p.toFloat() / d).coerceIn(0f, 1f) else 0f
+    }
+
+    fun recordPosition(url: String, pos: Long, dur: Long, finished: Boolean) {
+        val e = prefs.edit()
+        if (dur > 0) e.putLong("dur:" + h(url), dur)
+        if (finished) { e.putBoolean("w:" + h(url), true); e.putLong("pos:" + h(url), 0) }
+        else e.putLong("pos:" + h(url), pos)
+        e.apply()
+        progressVersion.value++
+    }
+
+    /** Progress shown on a poster: from Continue watching, or 1 if the movie was finished. */
+    fun itemProgress(item: MediaItem): Float {
+        history.firstOrNull { it.item.key == item.key }?.let { return it.progress }
+        return if (prefs.getBoolean("wi:" + item.key.hashCode(), false)) 1f else 0f
+    }
+
+    fun markItemWatched(item: MediaItem) {
+        prefs.edit().putBoolean("wi:" + item.key.hashCode(), true).apply()
+        progressVersion.value++
+    }
+
+    // ------------------------------------------------------------ per-title preferences
+
+    /** Remembered audio/subtitle language and server for a title (series keep them across episodes). */
+    data class TitlePrefs(val audio: String? = null, val subtitle: String? = null, val subtitlesOff: Boolean = false, val source: String? = null)
+
+    private fun prefKey(item: MediaItem) = "tp:" + live.tufan.app.util.Names.titleKey(item.title)
+
+    fun titlePrefs(item: MediaItem): TitlePrefs {
+        val o = runCatching { JSONObject(prefs.getString(prefKey(item), "{}") ?: "{}") }.getOrNull() ?: return TitlePrefs()
+        return TitlePrefs(o.optString("a").ifBlank { null }, o.optString("s").ifBlank { null }, o.optBoolean("off"), o.optString("src").ifBlank { null })
+    }
+
+    fun updateTitlePrefs(item: MediaItem, f: (TitlePrefs) -> TitlePrefs) {
+        val n = f(titlePrefs(item))
+        prefs.edit().putString(prefKey(item), JSONObject().apply {
+            put("a", n.audio ?: ""); put("s", n.subtitle ?: ""); put("off", n.subtitlesOff); put("src", n.source ?: "")
+        }.toString()).apply()
+    }
+
+    // ------------------------------------------------------------ live TV
+
+    fun isFavChannel(key: String) = favChannels.contains(key)
+
+    fun toggleFavChannel(key: String) {
+        if (favChannels.contains(key)) favChannels.remove(key) else favChannels.add(0, key)
+        prefs.edit().putString("favch", JSONArray(favChannels.toList()).toString()).apply()
+    }
+
+    var lastChannel: String?
+        get() = prefs.getString("lastch", null)
+        set(v) { prefs.edit().putString("lastch", v).apply() }
+
+    fun setStartWithLastChannel(v: Boolean) {
+        startWithLastChannel.value = v; prefs.edit().putBoolean("startLast", v).apply()
+    }
+
+    // ------------------------------------------------------------ "new this week"
+
+    /** Records when a title was first seen; returns that time. */
+    fun seen(key: String): Long = synchronized(firstSeen) {
+        firstSeen[key] ?: System.currentTimeMillis().also {
+            firstSeen[key] = it
+            if (++firstSeenDirty >= 25) flushSeen()
+        }
+    }
+
+    /** True if the title appeared on a server in the last 7 days (after the app's first day). */
+    fun isNew(key: String): Boolean {
+        val t = synchronized(firstSeen) { firstSeen[key] } ?: return false
+        return t > firstSeenBaseline + 12 * 3600_000L && System.currentTimeMillis() - t < 7 * 24 * 3600_000L
+    }
+
+    fun flushSeen() = synchronized(firstSeen) {
+        firstSeenDirty = 0
+        if (firstSeen.size > 6000) {
+            firstSeen.entries.sortedBy { it.value }.take(firstSeen.size - 5000).forEach { firstSeen.remove(it.key) }
+        }
+        val o = JSONObject(); firstSeen.forEach { (k, v) -> o.put(k, v) }
+        prefs.edit().putString("seen", o.toString()).apply()
+    }
 }

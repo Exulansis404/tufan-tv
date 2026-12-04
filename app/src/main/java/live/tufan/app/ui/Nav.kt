@@ -27,8 +27,19 @@ sealed interface Dest {
     data class ShelfDest(val shelf: Shelf) : Dest
 }
 
+/** A small pop-up list of actions (long-press / Menu key). */
+data class MenuSpec(val title: String, val options: List<Pair<String, () -> Unit>>)
+
 /** Simple navigation: a selected tab plus a stack of pushed screens. */
 object Nav {
+    val menu = mutableStateOf<MenuSpec?>(null)
+    /** Bumped by "Refresh" so screens reload from the servers. */
+    val generation = mutableStateOf(0)
+
+    fun showMenu(title: String, vararg options: Pair<String, () -> Unit>) {
+        menu.value = MenuSpec(title, options.toList())
+    }
+
     val tab = mutableStateOf(Tab.Home)
     val stack = mutableStateListOf<Dest>()
 
@@ -54,11 +65,29 @@ object Nav {
 
     fun playItem(ctx: Context, item: MediaItem, queue: List<Playable>, index: Int = 0, episodeLabels: List<String>? = null) {
         if (queue.isEmpty()) { Toast.makeText(ctx, "Nothing to play here", Toast.LENGTH_SHORT).show(); return }
+        val target = live.tufan.app.data.CastLink.target.value
+        if (target != null) {
+            live.tufan.app.data.CastLink.target.value = null
+            Catalog.scope.launch {
+                live.tufan.app.data.CastLink.sendVod(target, item, queue, index, episodeLabels)
+                withContext(Dispatchers.Main) { Toast.makeText(ctx, live.tufan.app.data.CastLink.status.value ?: "", Toast.LENGTH_SHORT).show() }
+            }
+            return
+        }
         PlayerActivity.start(ctx, PlayRequest(item = item, queue = queue, index = index, labels = episodeLabels))
     }
 
     fun playChannel(ctx: Context, ch: Channel, all: List<Channel>) {
-        val list = all.filter { it.group == ch.group }.ifEmpty { all }
+        val target = live.tufan.app.data.CastLink.target.value
+        if (target != null) {
+            live.tufan.app.data.CastLink.target.value = null
+            Catalog.scope.launch {
+                live.tufan.app.data.CastLink.sendChannel(target, ch.key)
+                withContext(Dispatchers.Main) { Toast.makeText(ctx, live.tufan.app.data.CastLink.status.value ?: "", Toast.LENGTH_SHORT).show() }
+            }
+            return
+        }
+        val list = all
         PlayerActivity.start(ctx, PlayRequest(item = null, queue = emptyList(), channels = list, channelIndex = list.indexOf(ch).coerceAtLeast(0)))
     }
 

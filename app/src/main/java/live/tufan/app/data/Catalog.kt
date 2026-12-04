@@ -155,7 +155,10 @@ object Catalog {
             for (i in 0 until maxLen) for (r in results) {
                 val it2 = normalize(r.getOrNull(i) ?: continue)
                 remember(it2)
-                if (seen.add(it2)) items += it2
+                if (seen.add(it2)) {
+                    Store.seen(it2.kind.name + ":" + Names.titleKey(it2.title))
+                    items += it2
+                }
             }
             return items.toList()
           }
@@ -288,6 +291,13 @@ object Catalog {
         if (out.isNotEmpty()) channelCache = System.currentTimeMillis() to out
         return out
       }
+    }
+
+    /** Forget everything cached so lists are fetched fresh from the servers. */
+    fun clearCaches() {
+        channelCache = null
+        live.tufan.app.sources.DirIndex.clearCache()
+        refreshStatus()
     }
 
     fun channelPlayables(ch: Channel): List<Playable> = ch.streams.mapNotNull { s ->

@@ -55,8 +55,16 @@ fun LiveScreen() {
         }
     }
     LaunchedEffect(Unit) { if (channels.isEmpty()) load(false) }
-    val groups = listOf("All") + ChannelGroups.order.filter { g -> channels.any { it.group == g } }
-    val shown: List<Channel> = if (group == "All") channels else channels.filter { it.group == group }
+    val favKeys = live.tufan.app.data.Store.favChannels.toList()
+    val favs = favKeys.mapNotNull { k -> channels.firstOrNull { it.key == k } }
+    val groups = (if (favs.isNotEmpty()) listOf("★ Favourites") else emptyList()) + listOf("All") +
+        ChannelGroups.order.filter { g -> channels.any { it.group == g } }
+    val shown: List<Channel> = when (group) {
+        "All" -> channels
+        "★ Favourites" -> favs
+        else -> channels.filter { it.group == group }
+    }
+    val numbers = remember(channels) { channels.withIndex().associate { (i, c) -> c.key to i + 1 } }
 
     LazyVerticalGrid(
         columns = GridCells.Adaptive(if (tv) 168.dp else 140.dp),
@@ -70,7 +78,8 @@ fun LiveScreen() {
                 PhoneTopBar("Live TV")
                 if (tv) Text("Live TV", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 28.dp))
                 Text(
-                    if (channels.isEmpty()) "" else "${channels.size} channels · tap a channel, then use ▲ ▼ to switch",
+                    if (channels.isEmpty()) "" else if (tv) "${channels.size} channels · ▲ ▼ switch channel while watching · type a number to jump · long-press OK to add a favourite"
+                    else "${channels.size} channels · long-press a channel to add it to favourites",
                     color = Tc.muted, style = MaterialTheme.typography.bodyMedium,
                 )
                 LazyRow(
@@ -84,7 +93,7 @@ fun LiveScreen() {
             }
         }
         items(shown, key = { it.key + it.group }) { ch ->
-            ChannelCard(ch, { Nav.playChannel(ctx, ch, if (group == "All") channels else shown) }, Modifier.fillMaxWidth())
+            ChannelCard(ch, { Nav.playChannel(ctx, ch, shown) }, Modifier.fillMaxWidth(), number = numbers[ch.key])
         }
         if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
         if (!loading && channels.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {

@@ -37,6 +37,10 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ArrowBack
 import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
+import androidx.compose.material.icons.filled.Bedtime
+import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Star
+import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Forward10
 import androidx.compose.material.icons.filled.List
 import androidx.compose.material.icons.filled.Pause
@@ -104,15 +108,17 @@ data class PlayRequest(
     val channelIndex: Int = 0,
 )
 
-enum class Panel { NONE, AUDIO, SUBS, SPEED, FIT, CHANNELS, EPISODES }
+enum class Panel { NONE, AUDIO, SUBS, SPEED, FIT, CHANNELS, EPISODES, SLEEP, CAST }
 
 class PlayerActivity : ComponentActivity(), EngineListener {
 
     companion object {
         private var pending: PlayRequest? = null
-        fun start(ctx: Context, req: PlayRequest) {
+        fun start(ctx: Context, req: PlayRequest, newTask: Boolean = false) {
             pending = req
-            ctx.startActivity(Intent(ctx, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP))
+            val i = Intent(ctx, PlayerActivity::class.java).addFlags(Intent.FLAG_ACTIVITY_SINGLE_TOP)
+            if (newTask) i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+            ctx.startActivity(i)
         }
     }
 
@@ -140,6 +146,14 @@ class PlayerActivity : ComponentActivity(), EngineListener {
     private val channelIndex = mutableStateOf(0)
     private val channelLogo = mutableStateOf<String?>(null)
     private val seekPreview = mutableStateOf<Long?>(null)
+    private val sleepLabel = mutableStateOf<String?>(null)
+    private val digits = mutableStateOf("")
+    private val introDismissed = mutableStateOf(false)
+    private val nextDismissed = mutableStateOf(false)
+    private var sleepJob: Job? = null
+    private var sleepAtEnd = false
+    private var digitJob: Job? = null
+    private var prefsApplied = false
 
     private var current: Playable? = null
     private var usingVlc = false
@@ -248,7 +262,8 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         title.value = req.item?.title ?: p.title
         subtitle.value = req.labels?.getOrNull(i) ?: if (req.queue.size > 1) p.title.substringAfter(" · ", "") .ifBlank { null } else p.label
         channelLogo.value = null
-        val start = if (resume && p.url.isNotBlank()) Store.resumePosition(p.url).let { if (it > 30_000) it else 0L } else 0L
+        introDismissed.value = false; nextDismissed.value = false; prefsApplied = false
+        val start = if (resume) Store.resumePosition(p.progressKey).let { if (it > 30_000) it else 0L } else 0L
         if (start > 0) flash("Resuming from ${fmt(start)}")
         resolveAndPlay(p, start) { msg -> error.value = msg; buffering.value = false }
     }
@@ -260,6 +275,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         channelIndex.value = idx
         streamIndex = 0
         val ch = list[idx]
+        Store.lastChannel = ch.key
         title.value = ch.name
         subtitle.value = "${ch.group} · Live"
         channelLogo.value = ch.logo
@@ -296,11 +312,28 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         buffering.value = e.isBuffering
         dur.value = e.duration
         if (e.isPlaying) error.value = null
+        if (!prefsApplied) applyTitlePrefs(e)
     }
+
+    /** Re-applies the audio/subtitle language chosen earlier for this title (e.g. Hindi for a series). */
+    private fun applyTitlePrefs(e: PlayerEngine) {
+        val item = req.item ?: run { prefsApplied = true; return }
+        val tp = Store.titlePrefs(item)
+        if (tp.audio == null && tp.subtitle == null && !tp.subtitlesOff) { prefsApplied = true; return }
+        val audio = e.audioTracks()
+        if (audio.isEmpty()) return            // tracks not known yet; try again on the next state change
+        prefsApplied = true
+        tp.audio?.let { want -> audio.firstOrNull { it.label.contains(want, true) }?.takeIf { !it.selected }?.let { e.selectAudio(it.id) } }
+        if (tp.subtitlesOff) e.selectSubtitle(null)
+        else tp.subtitle?.let { want -> e.subtitleTracks().firstOrNull { it.label.contains(want, true) }?.let { e.selectSubtitle(it.id) } }
+    }
+
+    private fun langOf(label: String): String = label.substringBefore(" · ").substringAfter("[").substringBefore("]").trim()
 
     override fun onEnded() {
         if (req.channels != null) return
         saveProgress(finished = true)
+        if (sleepAtEnd) { finish(); return }
         if (queueIndex.value + 1 < req.queue.size) {
             flash("Next: ${req.labels?.getOrNull(queueIndex.value + 1) ?: "episode ${queueIndex.value + 2}"}")
             playQueue(queueIndex.value + 1, resume = false)
@@ -354,9 +387,61 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         val ps = e.position
         if (d <= 0 || ps <= 0) return
         val done = finished || ps > d - 90_000
-        Store.setResumePosition(p.url, if (done) 0 else ps)
+        val key = req.queue.getOrNull(queueIndex.value)?.progressKey ?: p.url
+        Store.recordPosition(key, ps, d, done)
+        if (key != p.url) Store.recordPosition(p.url, ps, d, done)
         req.item?.let { item ->
-            Store.saveProgress(item, if (done) 0 else ps, d, req.labels?.getOrNull(queueIndex.value), p.url)
+            val hasNext = queueIndex.value + 1 < req.queue.size
+            if (done && !hasNext) {
+                Store.removeHistory(item)
+                Store.markItemWatched(item)
+            } else if (!done) {
+                Store.saveProgress(item, ps, d, req.labels?.getOrNull(queueIndex.value), p.url)
+            }
+        }
+    }
+
+    private fun setSleep(minutes: Int?, atEnd: Boolean = false) {
+        sleepJob?.cancel(); sleepAtEnd = atEnd
+        sleepLabel.value = when { atEnd -> "Sleep at end"; minutes == null -> null; else -> "Sleep in ${minutes}m" }
+        if (minutes != null) sleepJob = lifecycleScope.launch {
+            var left = minutes
+            while (left > 0) { delay(60_000); left--; sleepLabel.value = "Sleep in ${left}m" }
+            saveProgress(); finish()
+        }
+        flash(sleepLabel.value ?: "Sleep timer off")
+    }
+
+    /** Remote number keys: type a channel number, it switches after a short pause. */
+    private fun typeDigit(d: Int) {
+        digits.value = (digits.value + d).takeLast(3)
+        digitJob?.cancel()
+        digitJob = lifecycleScope.launch {
+            delay(1500)
+            val n = digits.value.toIntOrNull() ?: 0
+            digits.value = ""
+            val all = runCatching { Catalog.channels() }.getOrDefault(emptyList())
+            if (n in 1..all.size) {
+                req = req.copy(channels = all, channelIndex = n - 1)
+                playChannel(n - 1)
+            } else flash("No channel $n")
+        }
+    }
+
+    private fun toggleFavChannel() {
+        val ch = req.channels?.getOrNull(channelIndex.value) ?: return
+        Store.toggleFavChannel(ch.key)
+        flash(if (Store.isFavChannel(ch.key)) "★ Added ${ch.name} to favourites" else "Removed ${ch.name} from favourites")
+    }
+
+    private fun castTo(d: live.tufan.app.data.CastDevice) {
+        lifecycleScope.launch {
+            val ok = if (req.channels != null) {
+                val ch = req.channels!![channelIndex.value]
+                live.tufan.app.data.CastLink.sendChannel(d, ch.key)
+            } else live.tufan.app.data.CastLink.sendVod(d, req.item, req.queue, queueIndex.value, req.labels)
+            flash(live.tufan.app.data.CastLink.status.value ?: "")
+            if (ok) { saveProgress(); engine?.pause() }
         }
     }
 
@@ -443,10 +528,23 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                 }
             }
         }
+        if (isLive && event.keyCode in KeyEvent.KEYCODE_0..KeyEvent.KEYCODE_9) {
+            typeDigit(event.keyCode - KeyEvent.KEYCODE_0); return true
+        }
+        if (isLive && (event.keyCode == KeyEvent.KEYCODE_PROG_YELLOW || event.keyCode == KeyEvent.KEYCODE_BOOKMARK)) {
+            toggleFavChannel(); return true
+        }
         // With the controls hidden the D-pad drives playback directly.
         if (!controls.value && panel.value == Panel.NONE) {
             when (event.keyCode) {
-                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { togglePlay(); return true }
+                KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
+                    when {
+                        nextVisible() -> { saveProgress(finished = true); playQueue(queueIndex.value + 1, false) }
+                        introVisible() -> { introDismissed.value = true; seekBy(85_000) }
+                        else -> togglePlay()
+                    }
+                    return true
+                }
                 KeyEvent.KEYCODE_DPAD_LEFT -> { if (!isLive) seekBy(-stepFor(event.repeatCount)) else showControls(); return true }
                 KeyEvent.KEYCODE_DPAD_RIGHT -> { if (!isLive) seekBy(stepFor(event.repeatCount)) else showControls(); return true }
                 KeyEvent.KEYCODE_DPAD_UP -> { if (isLive) playChannel(channelIndex.value - 1) else showControls(); return true }
@@ -516,6 +614,14 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                     modifier = Modifier.align(Alignment.Center).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(12.dp)).padding(16.dp),
                 )
             }
+            if (digits.value.isNotEmpty()) {
+                Text(
+                    digits.value, color = Color.White, style = MaterialTheme.typography.displaySmall,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(28.dp)
+                        .background(Color.Black.copy(alpha = 0.7f), RoundedCornerShape(12.dp)).padding(horizontal = 20.dp, vertical = 10.dp),
+                )
+            }
+            EpisodeHelpers(Modifier.align(Alignment.BottomEnd))
             if (pnl != Panel.NONE) SidePanel(pnl, Modifier.align(Alignment.CenterEnd))
         }
     }
@@ -575,6 +681,13 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                     CtlButton(Icons.Filled.Subtitles, "Subtitles") { panel.value = Panel.SUBS }
                     if (!isLive) CtlButton(Icons.Filled.Speed, "Speed") { panel.value = Panel.SPEED }
                     CtlButton(Icons.Filled.AspectRatio, "Picture") { panel.value = Panel.FIT }
+                    CtlButton(Icons.Filled.Bedtime, sleepLabel.value ?: "Sleep timer") { panel.value = Panel.SLEEP }
+                    if (isLive) {
+                        val ch = req.channels?.getOrNull(channelIndex.value)
+                        val fav = ch != null && Store.favChannels.contains(ch.key)
+                        CtlButton(if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, if (fav) "Favourite" else "Add to favourites") { toggleFavChannel() }
+                    }
+                    if (!tv) CtlButton(Icons.Filled.Cast, "Play on TV") { live.tufan.app.data.CastLink.discover(); panel.value = Panel.CAST }
                     CtlButton(Icons.Filled.Settings, "Engine") { switchEngine() }
                 }
             }
@@ -644,6 +757,45 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         }
     }
 
+    private fun introVisible(): Boolean =
+        !live.value && req.channels == null && req.queue.size > 1 && !introDismissed.value &&
+            pos.value in 15_000..240_000 && dur.value > 600_000
+
+    private fun nextVisible(): Boolean =
+        !live.value && req.channels == null && queueIndex.value + 1 < req.queue.size && !nextDismissed.value &&
+            dur.value > 300_000 && (dur.value - pos.value) in 1..40_000
+
+    /** "Skip intro" early in an episode and "Up next" near the end. */
+    @Composable
+    private fun EpisodeHelpers(modifier: Modifier) {
+        if (live.value || req.channels != null || error.value != null) return
+        if (req.queue.size <= 1) return
+        val p = pos.value; val d = dur.value
+        val remaining = d - p
+        Column(modifier.padding(end = 28.dp, bottom = if (controls.value) 150.dp else 36.dp), horizontalAlignment = Alignment.End) {
+            if (introVisible()) {
+                TextBtn(if (tv && !controls.value) "OK  ⏭  Skip intro" else "Skip intro ⏭") { introDismissed.value = true; seekBy(85_000) }
+            }
+            if (nextVisible()) {
+                Column(
+                    Modifier.background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(14.dp)).padding(16.dp)
+                ) {
+                    Text("Up next", color = Tc.muted, style = MaterialTheme.typography.labelMedium)
+                    Text(
+                        req.labels?.getOrNull(queueIndex.value + 1) ?: "Episode ${queueIndex.value + 2}",
+                        color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                    )
+                    Text("Starts in ${remaining / 1000}s" + if (tv && !controls.value) " · press OK to play now" else "", color = Tc.muted, style = MaterialTheme.typography.bodySmall)
+                    Spacer(Modifier.height(10.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                        TextBtn("Play now") { saveProgress(finished = true); playQueue(queueIndex.value + 1, false) }
+                        TextBtn("Hide") { nextDismissed.value = true }
+                    }
+                }
+            }
+        }
+    }
+
     @Composable
     private fun ErrorBox(msg: String, modifier: Modifier) {
         Column(
@@ -680,13 +832,30 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         data class Opt(val label: String, val selected: Boolean, val action: () -> Unit)
         val e = engine
         val (heading, opts) = when (p) {
-            Panel.AUDIO -> "Audio" to (e?.audioTracks().orEmpty().map { t -> Opt(t.label, t.selected) { e?.selectAudio(t.id) } })
-            Panel.SUBS -> "Subtitles" to (listOf(Opt("Off", e?.subtitleTracks()?.none { it.selected } ?: true) { e?.selectSubtitle(null) }) +
-                e?.subtitleTracks().orEmpty().map { t -> Opt(t.label, t.selected) { e?.selectSubtitle(t.id) } })
+            Panel.AUDIO -> "Audio" to (e?.audioTracks().orEmpty().map { t -> Opt(t.label, t.selected) {
+                e?.selectAudio(t.id)
+                req.item?.let { Store.updateTitlePrefs(it) { tp -> tp.copy(audio = langOf(t.label)) } }
+            } })
+            Panel.SUBS -> "Subtitles" to (listOf(Opt("Off", e?.subtitleTracks()?.none { it.selected } ?: true) {
+                e?.selectSubtitle(null)
+                req.item?.let { Store.updateTitlePrefs(it) { tp -> tp.copy(subtitlesOff = true, subtitle = null) } }
+            }) + e?.subtitleTracks().orEmpty().map { t -> Opt(t.label, t.selected) {
+                e?.selectSubtitle(t.id)
+                req.item?.let { Store.updateTitlePrefs(it) { tp -> tp.copy(subtitlesOff = false, subtitle = langOf(t.label)) } }
+            } })
             Panel.SPEED -> "Speed" to listOf(0.75f, 1f, 1.25f, 1.5f, 2f).map { s -> Opt(if (s == 1f) "Normal" else "${s}x", speed.value == s) { speed.value = s; e?.setSpeed(s) } }
             Panel.FIT -> "Picture" to Fit.entries.map { f -> Opt(f.label, fit.value == f) { fit.value = f; e?.setFit(f) } }
             Panel.CHANNELS -> "Channels" to (req.channels.orEmpty().mapIndexed { i, c -> Opt(c.name, i == channelIndex.value) { playChannel(i) } })
             Panel.EPISODES -> "Episodes" to req.queue.mapIndexed { i, q -> Opt(req.labels?.getOrNull(i) ?: q.title, i == queueIndex.value) { saveProgress(); playQueue(i, true) } }
+            Panel.SLEEP -> "Sleep timer" to listOf(
+                Opt("Off", sleepLabel.value == null) { setSleep(null) },
+                Opt("15 minutes", false) { setSleep(15) },
+                Opt("30 minutes", false) { setSleep(30) },
+                Opt("60 minutes", false) { setSleep(60) },
+                Opt("90 minutes", false) { setSleep(90) },
+                Opt("End of this episode / movie", sleepAtEnd) { setSleep(null, atEnd = true) },
+            )
+            Panel.CAST -> "Play on another screen" to live.tufan.app.data.CastLink.devices.map { d -> Opt(d.name, false) { castTo(d) } }
             Panel.NONE -> "" to emptyList()
         }
         val first = remember(p) { FocusRequester() }

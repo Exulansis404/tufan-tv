@@ -58,7 +58,25 @@ data class Playable(
     /** If set, the URL must be resolved by the source right before playing (e.g. tokens). */
     val resolveRef: String? = null,
     val sourceId: String? = null,
-)
+) {
+    /** Stable key for progress tracking (the page for episodes that resolve later). */
+    val progressKey: String get() = resolveRef ?: url
+
+    fun toJson(): JSONObject = JSONObject().apply {
+        put("t", title); put("u", url); put("l", live)
+        put("s", JSONArray(subtitles)); label?.let { put("lb", it) }
+        resolveRef?.let { put("r", it) }; sourceId?.let { put("src", it) }
+    }
+
+    companion object {
+        fun fromJson(o: JSONObject) = Playable(
+            title = o.optString("t"), url = o.optString("u"), live = o.optBoolean("l"),
+            subtitles = o.optJSONArray("s")?.let { a -> (0 until a.length()).map { a.getString(it) } } ?: emptyList(),
+            label = o.optString("lb").ifBlank { null }, resolveRef = o.optString("r").ifBlank { null },
+            sourceId = o.optString("src").ifBlank { null },
+        )
+    }
+}
 
 data class Episode(
     val title: String,

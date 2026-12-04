@@ -33,6 +33,8 @@ object DirIndex {
         override fun removeEldestEntry(eldest: MutableMap.MutableEntry<String, Pair<Long, List<DirEntry>>>?) = size > 120
     }
 
+    fun clearCache() = synchronized(cache) { cache.clear() }
+
     suspend fun list(url: String, useCache: Boolean = true): List<DirEntry> {
         val key = Urls.safe(url)
         if (useCache) synchronized(cache) { cache[key] }?.let { (t, v) ->

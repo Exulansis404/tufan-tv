@@ -89,8 +89,24 @@ fun GridScreen(feedKey: String) {
         }
     }
     LaunchedEffect(feedKey) { if (items.isEmpty()) more() }
-    val nearEnd by remember { derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= items.size - 12 } }
+    var yearFilter by remember(feedKey) { mutableStateOf("Any year") }
+    var qualityFilter by remember(feedKey) { mutableStateOf("Any quality") }
+    val thisYear = java.util.Calendar.getInstance().get(java.util.Calendar.YEAR)
+    val yearOptions = listOf("Any year", "$thisYear", "${thisYear - 1}", "${thisYear - 2}", "${thisYear - 5}–${thisYear - 3}", "Older")
+    val qualityOptions = listOf("Any quality", "4K", "1080p", "720p")
+    fun yearOk(y: String?): Boolean {
+        val n = y?.toIntOrNull()
+        return when (yearFilter) {
+            "Any year" -> true
+            "Older" -> n != null && n < thisYear - 5
+            else -> if (yearFilter.contains("–")) n != null && n in (thisYear - 5)..(thisYear - 3) else y == yearFilter
+        }
+    }
+    val shown = items.filter { yearOk(it.year) && (qualityFilter == "Any quality" || it.quality == qualityFilter) }
+    val nearEnd by remember { derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= state.layoutInfo.totalItemsCount - 12 } }
     LaunchedEffect(nearEnd, items.size) { if (nearEnd && items.isNotEmpty()) more() }
+    // a narrow filter may hide most of what's loaded: keep fetching until the screen fills
+    LaunchedEffect(shown.size, items.size, loading) { if (!loading && hasMore && items.isNotEmpty() && shown.size < 24) more() }
 
     val tv = LocalIsTv.current
     LazyVerticalGrid(
@@ -105,11 +121,18 @@ fun GridScreen(feedKey: String) {
             Column {
                 PhoneTopBar(pager.def.title)
                 if (tv) Text(pager.def.title, style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp))
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                    items(yearOptions) { y -> Chip(y, y == yearFilter) { yearFilter = y } }
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(bottom = 6.dp)) {
+                    items(qualityOptions) { q -> Chip(q, q == qualityFilter) { qualityFilter = q } }
+                }
             }
         }
-        items(items, key = { it.key }) { it2 -> PosterCard(it2, onClick = { Nav.open(ctx, it2) }, width = androidx.compose.ui.unit.Dp.Unspecified, modifier = Modifier.fillMaxWidth()) }
+        items(shown, key = { it.key }) { it2 -> PosterCard(it2, onClick = { Nav.open(ctx, it2) }, width = androidx.compose.ui.unit.Dp.Unspecified, modifier = Modifier.fillMaxWidth()) }
         if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
         if (!loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Message("Nothing here right now — the servers for this category may be offline.") }
+        if (!loading && items.isNotEmpty() && shown.isEmpty() && !hasMore) item(span = { GridItemSpan(maxLineSpan) }) { Message("No titles match these filters.") }
     }
 }
 

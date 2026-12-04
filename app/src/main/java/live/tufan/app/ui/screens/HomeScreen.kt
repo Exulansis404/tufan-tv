@@ -21,6 +21,7 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
@@ -59,6 +60,13 @@ import live.tufan.app.ui.theme.Tc
 /** Keeps loaded feeds alive between screens so going back is instant. */
 object Feeds {
     private val pagers = HashMap<String, Catalog.Pager>()
+
+    /** Drops everything loaded so the next screens fetch fresh lists. */
+    fun clear() {
+        pagers.clear(); extras = null; channels = null
+        Catalog.clearCaches()
+        Nav.generation.value++
+    }
     fun pager(key: String): Catalog.Pager? {
         Catalog.feedDef(key) ?: return null
         return pagers.getOrPut(key) { Catalog.Pager(Catalog.feedDef(key)!!) }
@@ -71,9 +79,10 @@ object Feeds {
 @Composable
 fun FeedRow(key: String, titleOverride: String? = null) {
     val ctx = LocalContext.current
-    val pager = remember(key) { Feeds.pager(key) } ?: return
-    var items by remember(key) { mutableStateOf(pager.items.toList()) }
-    LaunchedEffect(key) {
+    val gen = Nav.generation.value
+    val pager = remember(key, gen) { Feeds.pager(key) } ?: return
+    var items by remember(key, gen) { mutableStateOf(pager.items.toList()) }
+    LaunchedEffect(key, gen) {
         if (items.isEmpty()) items = runCatching { pager.loadMore() }.getOrDefault(emptyList())
     }
     ItemRow(titleOverride ?: pager.def.title, items.take(30), onItem = { Nav.open(ctx, it) }, onMore = { Nav.push(Dest.Grid(key)) })
@@ -82,16 +91,25 @@ fun FeedRow(key: String, titleOverride: String? = null) {
 @Composable
 fun HomeScreen() {
     val ctx = LocalContext.current
-    var extras by remember { mutableStateOf(Feeds.extras ?: emptyList()) }
-    var channels by remember { mutableStateOf(Feeds.channels ?: emptyList()) }
+    val gen = Nav.generation.value
+    var extras by remember(gen) { mutableStateOf(Feeds.extras ?: emptyList()) }
+    var channels by remember(gen) { mutableStateOf(Feeds.channels ?: emptyList()) }
     var hero by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
-    LaunchedEffect(Unit) {
+    var newItems by remember(gen) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    LaunchedEffect(gen) {
+        // titles that showed up on a server in the last week
+        kotlinx.coroutines.delay(6000)
+        val pool = listOf("m_latest", "s_latest", "m_hindi", "m_english", "s_hindi").mapNotNull { Feeds.pager(it) }.flatMap { it.items }
+        newItems = pool.filter { Store.isNew(it.kind.name + ":" + live.tufan.app.util.Names.titleKey(it.title)) }.distinctBy { it.key }.take(30)
+        Store.flushSeen()
+    }
+    LaunchedEffect(gen) {
         if (Feeds.extras == null) {
             extras = runCatching { Catalog.homeExtras() }.getOrDefault(emptyList())
             Feeds.extras = extras
         }
     }
-    LaunchedEffect(Unit) {
+    LaunchedEffect(gen) {
         if (Feeds.channels == null) {
             channels = runCatching { Catalog.channels() }.getOrDefault(emptyList())
             Feeds.channels = channels
@@ -105,8 +123,13 @@ fun HomeScreen() {
     }
 
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-        item { PhoneTopBar() }
+        item { PhoneTopBar(onRefresh = { Feeds.clear() }) }
         item { Hero(hero) }
+        if (LocalIsTv.current) item {
+            Row(Modifier.padding(start = screenPad(), top = 4.dp, bottom = 4.dp)) {
+                PillButton("Refresh", onClick = { Feeds.clear() }, icon = androidx.compose.material.icons.Icons.Filled.Refresh, small = true)
+            }
+        }
         if (Store.history.isNotEmpty()) {
             item {
                 Column(Modifier.padding(vertical = 8.dp)) {
@@ -125,10 +148,15 @@ fun HomeScreen() {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) { items(channels.take(24), key = { it.key }) { ch -> ChannelCard(ch, { Nav.playChannel(ctx, ch, channels) }) } }
+                    ) {
+                        val favs = Store.favChannels.mapNotNull { k -> channels.firstOrNull { it.key == k } }
+                        val ordered = (favs + channels).distinctBy { it.key }
+                        items(ordered.take(24), key = { it.key }) { ch -> ChannelCard(ch, { Nav.playChannel(ctx, ch, ordered) }) }
+                    }
                 }
             }
         }
+        if (newItems.size >= 3) item(key = "new") { ItemRow("New this week", newItems, onItem = { Nav.open(ctx, it) }) }
         extras.forEach { r -> item(key = "x" + r.title) { ItemRow(r.title, r.items, onItem = { Nav.open(ctx, it) }) } }
         listOf("m_latest", "s_latest", "m_hindi", "m_english", "m_south", "m_dubbed", "s_hindi", "m_bangla", "m_anim", "s_anime", "m_foreign")
             .forEach { k -> item(key = k) { FeedRow(k) } }

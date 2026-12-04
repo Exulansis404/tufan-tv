@@ -25,6 +25,9 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Cast
+import kotlinx.coroutines.async
 import androidx.compose.material.icons.filled.PlayArrow
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
@@ -73,7 +76,18 @@ fun serverName(sourceId: String?): String {
     return if (i >= 0) "Server ${i + 1}" else "Server"
 }
 
-private data class VersionOption(val label: String, val sub: String, val playable: Playable?, val alt: MediaItem?)
+private data class VersionOption(val label: String, val sub: String, val playable: Playable?, val alt: MediaItem?) {
+    val sourceId: String? get() = playable?.sourceId ?: alt?.sourceId
+}
+
+/** Measures how quickly each server answers (ms), so the fastest can be started. */
+private suspend fun latency(url: String): Long? = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+    runCatching {
+        val t0 = System.nanoTime()
+        val req = okhttp3.Request.Builder().url(live.tufan.app.net.Urls.safe(url)).header("Range", "bytes=0-0").build()
+        live.tufan.app.net.Http.quick.newCall(req).execute().use { r -> if (r.code >= 400) null else (System.nanoTime() - t0) / 1_000_000 }
+    }.getOrNull()
+}
 
 @Composable
 fun DetailScreen(rawItem: MediaItem) {
@@ -94,7 +108,16 @@ fun DetailScreen(rawItem: MediaItem) {
         try { detail = Catalog.detail(active) } catch (e: Exception) { error = "Couldn't load this title (${e.message ?: "network error"})." }
     }
     LaunchedEffect(item.key) { meta = runCatching { Meta.lookup(item.title, item.year, item.kind, full = true) }.getOrNull() }
-    LaunchedEffect(item.key) { alts = runCatching { Catalog.alternatesFor(item) }.getOrDefault(emptyList()) }
+    LaunchedEffect(item.key) {
+        alts = runCatching { Catalog.alternatesFor(item) }.getOrDefault(emptyList())
+        // Go back to the server used last time for this title.
+        val pref = Store.titlePrefs(item).source
+        if (pref != null && active.key == item.key && item.sourceId != pref) {
+            alts.firstOrNull { it.sourceId == pref && it.kind == item.kind }?.let { if (it.kind == Kind.SERIES) active = it }
+        }
+    }
+    if (!tv) LaunchedEffect(Unit) { live.tufan.app.data.CastLink.discover() }
+    var speeds by remember(item.key) { mutableStateOf<Map<String, Long>>(emptyMap()) }
 
     val d = detail
     val description = d?.description ?: meta?.overview
@@ -110,6 +133,7 @@ fun DetailScreen(rawItem: MediaItem) {
     val isSeries = d?.seasons?.isNotEmpty() == true || item.kind == Kind.SERIES
 
     fun playVersion(v: VersionOption) {
+        v.sourceId?.let { sid -> Store.updateTitlePrefs(item) { it.copy(source = sid) } }
         if (v.playable != null) {
             Nav.playItem(ctx, shown, listOf(v.playable.copy(title = shown.title)))
         } else if (v.alt != null) {
@@ -125,7 +149,8 @@ fun DetailScreen(rawItem: MediaItem) {
         }
     }
 
-    val versionOptions: List<VersionOption> = buildList {
+    val prefSource = remember(item.key) { Store.titlePrefs(item).source }
+    val versionOptionsRaw: List<VersionOption> = buildList {
         d?.versions?.forEach { p ->
             val lbl = p.label?.takeIf { it.isNotBlank() } ?: listOfNotNull(shown.quality, shown.subtitle).joinToString(" · ").ifBlank { "Play" }
             add(VersionOption(lbl, serverName(p.sourceId ?: item.sourceId), p, null))
@@ -134,6 +159,22 @@ fun DetailScreen(rawItem: MediaItem) {
             add(VersionOption(listOfNotNull(a.quality, a.subtitle).joinToString(" · ").ifBlank { "Play" }, serverName(a.sourceId), null, a))
         }
     }
+
+    LaunchedEffect(versionOptionsRaw.map { it.playable?.url }) {
+        val urls = versionOptionsRaw.mapNotNull { it.playable?.url?.takeIf { u -> u.startsWith("http") } }
+        if (urls.size > 1 || alts.isNotEmpty()) {
+            val m = HashMap<String, Long>()
+            kotlinx.coroutines.coroutineScope {
+                urls.map { u -> async { latency(u)?.let { u to it } } }.forEach { d -> d.await()?.let { (u, ms) -> m[u] = ms } }
+            }
+            speeds = m
+        }
+    }
+    val fastestUrl = speeds.minByOrNull { it.value }?.key
+    val versionOptions = versionOptionsRaw.sortedWith(compareBy(
+        { if (prefSource != null && it.sourceId == prefSource) 0 else 1 },
+        { it.playable?.url?.let { u -> speeds[u] } ?: Long.MAX_VALUE },
+    ))
 
     fun playEpisode(si: Int, ei: Int) {
         val season = d?.seasons?.getOrNull(si) ?: return
@@ -210,7 +251,10 @@ fun DetailScreen(rawItem: MediaItem) {
                 }
                 item {
                     LazyRow(contentPadding = PaddingValues(horizontal = screenPad()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(versionOptions) { v -> VersionCard(v) { playVersion(v) } }
+                        items(versionOptions) { v ->
+                            val fast = v.playable?.url != null && v.playable.url == fastestUrl && speeds.size > 1
+                            VersionCard(v.copy(sub = v.sub + if (fast) " · ⚡ fastest" else "")) { playVersion(v) }
+                        }
                     }
                 }
             }
@@ -225,7 +269,10 @@ fun DetailScreen(rawItem: MediaItem) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(seriesSources) { src ->
-                            Chip(listOfNotNull(serverName(src.sourceId), src.quality, src.subtitle).joinToString(" · "), src.key == active.key) { active = src }
+                            Chip(listOfNotNull(serverName(src.sourceId), src.quality, src.subtitle).joinToString(" · "), src.key == active.key) {
+                                active = src
+                                Store.updateTitlePrefs(item) { it.copy(source = src.sourceId) }
+                            }
                         }
                     }
                 }
@@ -242,7 +289,8 @@ fun DetailScreen(rawItem: MediaItem) {
                 val season = d.seasons.getOrNull(seasonIdx)
                 if (season != null) {
                     items(season.episodes.size) { ei ->
-                        EpisodeRow(ei, season.episodes[ei].title, season.episodes[ei].playable.label) { playEpisode(seasonIdx, ei) }
+                        @Suppress("UNUSED_VARIABLE") val tick = Store.progressVersion.value
+                        EpisodeRow(ei, season.episodes[ei].title, season.episodes[ei].playable.label, Store.progressOf(season.episodes[ei].playable.progressKey)) { playEpisode(seasonIdx, ei) }
                     }
                 }
             }
@@ -255,9 +303,20 @@ fun DetailScreen(rawItem: MediaItem) {
 
 @Composable
 private fun Buttons(ready: Boolean, series: Boolean, fav: Boolean, onPlay: () -> Unit, onFav: () -> Unit) {
+    val ctx = LocalContext.current
+    val tv = LocalIsTv.current
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
         PillButton(if (!ready) "Loading…" else if (series) "Play" else "Watch now", onClick = onPlay, icon = Icons.Filled.PlayArrow, primary = true)
         PillButton(if (fav) "In My List" else "My List", onClick = onFav, icon = if (fav) Icons.Filled.Check else Icons.Filled.Add)
+        if (!tv && ready) PillButton("TV", onClick = {
+            val devs = live.tufan.app.data.CastLink.devices.toList()
+            if (devs.isEmpty()) {
+                live.tufan.app.data.CastLink.discover()
+                Toast.makeText(ctx, "No TV found. Open Tufan on the TV (same Wi-Fi) and try again.", Toast.LENGTH_LONG).show()
+            } else {
+                Nav.showMenu("Play on…", *devs.map { d -> d.name to { live.tufan.app.data.CastLink.target.value = d; onPlay() } }.toTypedArray())
+            }
+        }, icon = Icons.Filled.Cast)
     }
 }
 
@@ -282,7 +341,7 @@ private fun VersionCard(v: VersionOption, onClick: () -> Unit) {
 }
 
 @Composable
-private fun EpisodeRow(index: Int, title: String, sub: String?, onClick: () -> Unit) {
+private fun EpisodeRow(index: Int, title: String, sub: String?, progress: Float, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Row(
@@ -298,7 +357,14 @@ private fun EpisodeRow(index: Int, title: String, sub: String?, onClick: () -> U
         Column(Modifier.weight(1f)) {
             Text(title, color = if (focused) Color.Black else Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
             if (sub != null) Text(sub, color = if (focused) Color.DarkGray else Tc.muted, style = MaterialTheme.typography.bodySmall)
+            if (progress in 0.01f..0.99f) {
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { progress }, color = Tc.accent, trackColor = if (focused) Color.LightGray else Tc.surface3,
+                    modifier = Modifier.padding(top = 6.dp).fillMaxWidth(0.6f).height(3.dp),
+                )
+            }
         }
-        Icon(Icons.Filled.PlayArrow, null, tint = if (focused) Color.Black else Tc.muted)
+        if (progress >= 1f) Icon(Icons.Filled.CheckCircle, "Watched", tint = Tc.green)
+        else Icon(Icons.Filled.PlayArrow, null, tint = if (focused) Color.Black else Tc.muted)
     }
 }

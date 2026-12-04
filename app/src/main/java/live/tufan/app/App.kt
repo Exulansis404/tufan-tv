@@ -16,6 +16,7 @@ class App : Application(), ImageLoaderFactory {
         live.tufan.app.util.Diag.install(this)
         Store.init(this)
         Catalog.init()
+        live.tufan.app.data.CastLink.start(this)
     }
 
     override fun newImageLoader(): ImageLoader =
