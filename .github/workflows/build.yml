@@ -83,6 +83,15 @@ jobs:
           name: smoke
           path: smoke/
 
+      - name: Publish smoke screenshots
+        if: always()
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          gh release view smoke-latest --repo ${{ github.repository }} >/dev/null 2>&1 || \
+            gh release create smoke-latest --repo ${{ github.repository }} --prerelease --title "Automated screen check" --notes "Screenshots from the emulator test of the latest build."
+          gh release upload smoke-latest smoke/*.png smoke/summary.txt --clobber --repo ${{ github.repository }} || true
+
       - name: Remove releases from before the history rewrite
         env:
           GH_TOKEN: ${{ github.token }}

@@ -44,8 +44,8 @@ object Names {
         if (y != null && y.range.first > 1) {
             s = s.substring(0, y.range.first)
         }
-        s = s.replace(Regex("""\[[^\]]*]"""), " ")
-            .replace(Regex("""\{[^}]*}"""), " ")
+        s = s.replace(Regex("""\[[^\]]*\]"""), " ")
+            .replace(Regex("""\{[^}]*\}"""), " ")
             .replace(Regex("""\(\s*\)"""), " ")
         s = junkRx.replace(s, " ")
         s = s.replace(Regex("""[(\[]\s*$"""), "")
@@ -70,7 +70,7 @@ object Names {
      */
     fun tidyTitle(raw: String): String {
         var s = raw.replace('_', ' ').trim()
-        s = s.replace(Regex("""\[[^\]]*]"""), " ").replace(Regex("""\{[^}]*}"""), " ")
+        s = s.replace(Regex("""\[[^\]]*\]"""), " ").replace(Regex("""\{[^}]*\}"""), " ")
         s = s.replace(Regex("""\(\(?\s*(19|20)\d{2}\s*\)?\)"""), " ")
         s = s.replace(Regex("""\s+I\s+.*$"""), " ")              // "Movie I Hindi Dubbed I WEBDL"
         s = s.replace(Regex("""(?i)\(?\s*TV (Series|Mini-?Series|Show)[^)]*\)?"""), " ")

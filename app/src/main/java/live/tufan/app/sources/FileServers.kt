@@ -35,7 +35,7 @@ class FileServerSource : Source("files", "Library") {
     private val df12 = "http://172.16.50.12/DHAKA-FLIX-12/"
     private val df14 = "http://172.16.50.14/DHAKA-FLIX-14/"
 
-    private val circleCollections = mutableListOf<Shelf>()
+    @Volatile private var circleCollections: List<Shelf> = emptyList()
 
     val collections: List<Shelf>
         get() = base + circleCollections
@@ -82,6 +82,7 @@ class FileServerSource : Source("files", "Library") {
     /** Adds Circle's own file indexes (fetched from its API). */
     suspend fun loadCircleIndexes() {
         if (circleCollections.isNotEmpty()) return
+        val found = mutableListOf<Shelf>()
         runCatching {
             val o = JSONObject(Http.get("http://new.circleftp.net:5000/api/index-links"))
             val groups = o.optJSONArray("indexLinks") ?: return
@@ -94,10 +95,11 @@ class FileServerSource : Source("files", "Library") {
                     val name = c.optString("name").trim()
                     if (link.isBlank() || name.isBlank()) continue
                     if (listOf("game", "software", "apps", "ebook", "comic").any { name.contains(it, true) }) continue
-                    circleCollections += Shelf("c$i-$j", "Circle · $name", "More servers", listOf(link))
+                    found += Shelf("c$i-$j", "Circle · $name", "More servers", listOf(link))
                 }
             }
         }
+        circleCollections = found.distinctBy { it.id }
     }
 
     /** Picks the first reachable root of a collection. */

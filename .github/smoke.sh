@@ -1,20 +1,39 @@
 #!/usr/bin/env bash
-# Installs the release APK on an emulator, opens every tab, collects screenshots + logcat.
+# Installs the release APK on an emulator, opens every tab (phone and TV layouts),
+# collects screenshots + logcat, and fails if the app crashes or a self-test fails.
 set -x
 mkdir -p smoke
 APK=$(ls out/*universal.apk | head -1)
 adb install -r "$APK" || adb install -r -t "$APK"
 adb logcat -c
-adb shell am start -W -n live.tufan.app/.ui.MainActivity --ez selftest true
+A=live.tufan.app/.ui.MainActivity
+adb shell am start -W -n $A --ez selftest true
 sleep 25
-adb exec-out screencap -p > smoke/0-home.png
-for t in Movies Series Live Library Search MyList Settings; do
+adb exec-out screencap -p > smoke/phone-home.png
+for t in Movies Live Library Settings; do
   adb shell am force-stop live.tufan.app
-  adb shell am start -W -n live.tufan.app/.ui.MainActivity --es tab $t
-  sleep 15
-  adb exec-out screencap -p > smoke/$t.png
+  adb shell am start -W -n $A --es tab $t
+  sleep 12
+  adb exec-out screencap -p > smoke/phone-$t.png
+done
+# TV layout, driven with the D-pad like a remote
+for t in Home Movies Live Library Settings; do
+  adb shell am force-stop live.tufan.app
+  adb shell am start -W -n $A --es tab $t --ez forceTv true
+  sleep 12
+  adb exec-out screencap -p > smoke/tv-$t.png
+  adb shell input keyevent DPAD_RIGHT; sleep 1
+  adb shell input keyevent DPAD_DOWN; sleep 1
+  adb shell input keyevent DPAD_DOWN; sleep 1
+  adb shell input keyevent DPAD_CENTER; sleep 8
+  adb exec-out screencap -p > smoke/tv-$t-open.png
+  adb shell input keyevent BACK; sleep 2
 done
 adb logcat -d > smoke/logcat.txt
-grep -E "TufanDiag|AndroidRuntime|FATAL|live.tufan" smoke/logcat.txt | head -200 > smoke/summary.txt
+grep -E "TufanDiag|AndroidRuntime|FATAL" smoke/logcat.txt | head -300 > smoke/summary.txt
 cat smoke/summary.txt
+if grep -qE "FATAL EXCEPTION|TufanDiag: FAIL" smoke/logcat.txt; then
+  echo "::error::App crashed or a self-test failed on the emulator"
+  exit 1
+fi
 exit 0

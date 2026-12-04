@@ -76,7 +76,7 @@ import live.tufan.app.ui.theme.TufanTheme
 class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val tv = isTv(this)
+        val tv = intent?.getBooleanExtra("forceTv", false) == true || isTv(this)
         intent?.getStringExtra("tab")?.let { t -> Tab.entries.firstOrNull { it.name == t }?.let { Nav.selectTab(it) } }
         if (intent?.getBooleanExtra("selftest", false) == true) {
             Thread { live.tufan.app.util.Diag.selfTest() }.start()
