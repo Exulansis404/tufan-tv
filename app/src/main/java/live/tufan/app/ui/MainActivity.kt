@@ -55,6 +55,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.focusRequester
 import kotlinx.coroutines.launch
 import live.tufan.app.data.Catalog
@@ -313,7 +314,19 @@ private fun ActionMenu() {
         Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.65f)).clickable { Nav.menu.value = null },
         contentAlignment = Alignment.Center,
     ) {
-        Column(Modifier.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth().background(Tc.surface, RoundedCornerShape(16.dp)).padding(vertical = 14.dp)) {
+        // The OK press that opened this menu may still be held: ignore OK until it is pressed again.
+        val armed = remember(spec) { booleanArrayOf(false) }
+        Column(
+            Modifier.padding(24.dp).widthIn(max = 420.dp).fillMaxWidth().background(Tc.surface, RoundedCornerShape(16.dp)).padding(vertical = 14.dp)
+                .onPreviewKeyEvent { ev ->
+                    val n = ev.nativeKeyEvent
+                    val ok = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_CENTER || n.keyCode == android.view.KeyEvent.KEYCODE_ENTER ||
+                        n.keyCode == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+                    if (!ok) return@onPreviewKeyEvent false
+                    if (n.action == android.view.KeyEvent.ACTION_DOWN && n.repeatCount == 0 && !n.isLongPress) armed[0] = true
+                    !armed[0]
+                }
+        ) {
             Text(spec.title, style = MaterialTheme.typography.titleMedium, color = Tc.muted, modifier = Modifier.padding(horizontal = 20.dp, vertical = 8.dp), maxLines = 1)
             (spec.options + ("Cancel" to {})).forEachIndexed { i, (label, action) ->
                 val interaction = remember { MutableInteractionSource() }
