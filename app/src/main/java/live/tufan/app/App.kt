@@ -13,6 +13,7 @@ class App : Application(), ImageLoaderFactory {
     override fun onCreate() {
         super.onCreate()
         instance = this
+        live.tufan.app.util.Diag.install(this)
         Store.init(this)
         Catalog.init()
     }

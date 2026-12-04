@@ -77,10 +77,16 @@ class MainActivity : ComponentActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val tv = isTv(this)
+        intent?.getStringExtra("tab")?.let { t -> Tab.entries.firstOrNull { it.name == t }?.let { Nav.selectTab(it) } }
+        if (intent?.getBooleanExtra("selftest", false) == true) {
+            Thread { live.tufan.app.util.Diag.selfTest() }.start()
+        }
+        val crash = live.tufan.app.util.Diag.takeCrash()
         setContent {
             TufanTheme {
                 CompositionLocalProvider(LocalIsTv provides tv) {
                     Root()
+                    if (crash != null) CrashReport(crash)
                 }
             }
         }
@@ -243,3 +249,25 @@ fun PhoneTopBar(title: String? = null) {
 
 @Composable
 fun rememberCtx(): Context = LocalContext.current
+
+/** Shows what went wrong the last time the app crashed, so it can be reported. */
+@Composable
+private fun CrashReport(text: String) {
+    var open by remember { mutableStateOf(true) }
+    if (!open) return
+    BackHandler { open = false }
+    Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.8f)), contentAlignment = Alignment.Center) {
+        Column(
+            Modifier.padding(24.dp).fillMaxWidth(0.9f).background(Tc.surface, RoundedCornerShape(16.dp)).padding(20.dp)
+        ) {
+            Text("Tufan closed unexpectedly last time", style = MaterialTheme.typography.titleLarge)
+            Text("Please take a photo of this and send it so it can be fixed.", color = Tc.muted, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(10.dp))
+            androidx.compose.foundation.lazy.LazyColumn(Modifier.height(260.dp).fillMaxWidth().background(Color.Black, RoundedCornerShape(8.dp)).padding(10.dp)) {
+                item { Text(text.lines().take(40).joinToString("\n"), color = Color(0xFFFFB4B4), style = MaterialTheme.typography.bodySmall) }
+            }
+            Spacer(Modifier.height(12.dp))
+            live.tufan.app.ui.components.PillButton("Close", onClick = { open = false }, primary = true)
+        }
+    }
+}

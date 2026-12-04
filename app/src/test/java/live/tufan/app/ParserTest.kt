@@ -111,6 +111,9 @@ class ParserTest {
             println("clean: '$raw' -> '$got' year=${Names.year(raw)} q=${Names.quality(raw)}")
             assertEquals(want, got)
         }
+        assertEquals("Jailer 2", Names.tidyTitle("Jailer 2 1080p"))
+        assertEquals("The Man with the Bag", Names.tidyTitle("The Man with the Bag (2026) Hindi Dubbed I WEBDL"))
+        assertEquals("Hindi Dubbed", Names.dubTag("The Man with the Bag (2026) Hindi Dubbed I WEBDL"))
         assertEquals(5, Names.episodeNumber("Stranger Things (2016) - 1x5.mp4"))
         assertEquals(1, Names.episodeNumber("The.Kings.Avatar.S01E01.1080p.mkv"))
         assertEquals(3, Names.seasonNumber("Season 3 1080p"))
