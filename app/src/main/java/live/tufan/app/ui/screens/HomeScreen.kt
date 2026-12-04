@@ -122,10 +122,11 @@ fun HomeScreen() {
         }
     }
 
+    val isTv = LocalIsTv.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
         item { PhoneTopBar(onRefresh = { Feeds.clear() }) }
         item { Hero(hero) }
-        if (LocalIsTv.current) item {
+        if (isTv) item {
             Row(Modifier.padding(start = screenPad(), top = 4.dp, bottom = 4.dp)) {
                 PillButton("Refresh", onClick = { Feeds.clear() }, icon = androidx.compose.material.icons.Icons.Filled.Refresh, small = true)
             }

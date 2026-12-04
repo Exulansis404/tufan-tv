@@ -87,6 +87,8 @@ import kotlinx.coroutines.delay
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
 import live.tufan.app.data.Catalog
+import live.tufan.app.data.CastDevice
+import live.tufan.app.data.CastLink
 import live.tufan.app.data.Channel
 import live.tufan.app.data.Store
 import live.tufan.app.model.MediaItem
@@ -434,13 +436,13 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         flash(if (Store.isFavChannel(ch.key)) "★ Added ${ch.name} to favourites" else "Removed ${ch.name} from favourites")
     }
 
-    private fun castTo(d: live.tufan.app.data.CastDevice) {
+    private fun castTo(d: CastDevice) {
         lifecycleScope.launch {
             val ok = if (req.channels != null) {
                 val ch = req.channels!![channelIndex.value]
-                live.tufan.app.data.CastLink.sendChannel(d, ch.key)
-            } else live.tufan.app.data.CastLink.sendVod(d, req.item, req.queue, queueIndex.value, req.labels)
-            flash(live.tufan.app.data.CastLink.status.value ?: "")
+                CastLink.sendChannel(d, ch.key)
+            } else CastLink.sendVod(d, req.item, req.queue, queueIndex.value, req.labels)
+            flash(CastLink.status.value ?: "")
             if (ok) { saveProgress(); engine?.pause() }
         }
     }
@@ -687,7 +689,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                         val fav = ch != null && Store.favChannels.contains(ch.key)
                         CtlButton(if (fav) Icons.Filled.Star else Icons.Filled.StarBorder, if (fav) "Favourite" else "Add to favourites") { toggleFavChannel() }
                     }
-                    if (!tv) CtlButton(Icons.Filled.Cast, "Play on TV") { live.tufan.app.data.CastLink.discover(); panel.value = Panel.CAST }
+                    if (!tv) CtlButton(Icons.Filled.Cast, "Play on TV") { CastLink.discover(); panel.value = Panel.CAST }
                     CtlButton(Icons.Filled.Settings, "Engine") { switchEngine() }
                 }
             }
@@ -855,7 +857,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                 Opt("90 minutes", false) { setSleep(90) },
                 Opt("End of this episode / movie", sleepAtEnd) { setSleep(null, atEnd = true) },
             )
-            Panel.CAST -> "Play on another screen" to live.tufan.app.data.CastLink.devices.map { d -> Opt(d.name, false) { castTo(d) } }
+            Panel.CAST -> "Play on another screen" to CastLink.devices.map { d -> Opt(d.name, false) { castTo(d) } }
             Panel.NONE -> "" to emptyList()
         }
         val first = remember(p) { FocusRequester() }
