@@ -64,6 +64,12 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.foundation.focusable
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -143,6 +149,13 @@ class PlayerActivity : ComponentActivity(), EngineListener {
     private var seekJob: Job? = null
     private var lastInteraction = 0L
     private val playFocus = FocusRequester()
+    private val seekFocus = FocusRequester()
+
+    private fun stepFor(repeat: Int): Long = when {
+        repeat < 4 -> 10_000L
+        repeat < 12 -> 30_000L
+        else -> 60_000L
+    }
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -433,8 +446,8 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         if (!controls.value && panel.value == Panel.NONE) {
             when (event.keyCode) {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> { togglePlay(); return true }
-                KeyEvent.KEYCODE_DPAD_LEFT -> { if (!isLive) seekBy(-10_000) else showControls(); return true }
-                KeyEvent.KEYCODE_DPAD_RIGHT -> { if (!isLive) seekBy(10_000) else showControls(); return true }
+                KeyEvent.KEYCODE_DPAD_LEFT -> { if (!isLive) seekBy(-stepFor(event.repeatCount)) else showControls(); return true }
+                KeyEvent.KEYCODE_DPAD_RIGHT -> { if (!isLive) seekBy(stepFor(event.repeatCount)) else showControls(); return true }
                 KeyEvent.KEYCODE_DPAD_UP -> { if (isLive) playChannel(channelIndex.value - 1) else showControls(); return true }
                 KeyEvent.KEYCODE_DPAD_DOWN -> { if (isLive) playChannel(channelIndex.value + 1) else showControls(); return true }
                 KeyEvent.KEYCODE_MENU, KeyEvent.KEYCODE_INFO -> { showControls(); return true }
@@ -508,13 +521,18 @@ class PlayerActivity : ComponentActivity(), EngineListener {
 
     @Composable
     private fun Controls() {
-        LaunchedEffect(Unit) { delay(80); runCatching { playFocus.requestFocus() } }
+        LaunchedEffect(Unit) {
+            delay(80)
+            runCatching { if (tv && !live.value) seekFocus.requestFocus() else playFocus.requestFocus() }
+        }
         Box(Modifier.fillMaxSize()) {
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Black.copy(alpha = 0.75f), Color.Transparent, Color.Transparent, Color.Black.copy(alpha = 0.85f)))))
             // top bar
             Row(Modifier.fillMaxWidth().padding(horizontal = 28.dp, vertical = 22.dp), verticalAlignment = Alignment.CenterVertically) {
                 if (!tv) CtlButton(Icons.Filled.ArrowBack, "Back") { finish() }
-                channelLogo.value?.let { AsyncImage(it, null, modifier = Modifier.size(54.dp, 36.dp).padding(end = 12.dp)) }
+                req.channels?.getOrNull(channelIndex.value)?.let { ch ->
+                    live.tufan.app.ui.components.ChannelLogo(ch, Modifier.padding(end = 12.dp).size(76.dp, 44.dp))
+                }
                 Column(Modifier.weight(1f).padding(start = 8.dp)) {
                     Text(title.value, style = MaterialTheme.typography.headlineSmall, color = Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
                     subtitle.value?.let { Text(it, color = Tc.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1) }
@@ -525,7 +543,9 @@ class PlayerActivity : ComponentActivity(), EngineListener {
             }
             // bottom
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 28.dp, vertical = 20.dp)) {
-                if (!live.value) {
+                if (!live.value && tv) {
+                    TvSeekBar()
+                } else if (!live.value) {
                     val d = dur.value.coerceAtLeast(1)
                     Row(verticalAlignment = Alignment.CenterVertically) {
                         Text(fmt(pos.value), color = Color.White, style = MaterialTheme.typography.labelLarge)
@@ -555,6 +575,50 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                     if (!isLive) CtlButton(Icons.Filled.Speed, "Speed") { panel.value = Panel.SPEED }
                     CtlButton(Icons.Filled.AspectRatio, "Picture") { panel.value = Panel.FIT }
                     CtlButton(Icons.Filled.Settings, "Engine") { switchEngine() }
+                }
+            }
+        }
+    }
+
+    /** Focusable progress bar for remotes: ◀ ▶ seek (hold to go faster), OK = play/pause. */
+    @Composable
+    private fun TvSeekBar() {
+        val interaction = remember { MutableInteractionSource() }
+        val focused by interaction.collectIsFocusedAsState()
+        val d = dur.value.coerceAtLeast(1)
+        val frac = (pos.value.toFloat() / d).coerceIn(0f, 1f)
+        Column(Modifier.fillMaxWidth().padding(bottom = 10.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Text(fmt(pos.value), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                Spacer(Modifier.weight(1f))
+                if (focused) Text("◀ ▶ to seek · hold to go faster", color = Tc.muted, style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.weight(1f))
+                Text("-" + fmt((dur.value - pos.value).coerceAtLeast(0)), color = Color.White, style = MaterialTheme.typography.labelLarge)
+            }
+            Spacer(Modifier.height(8.dp))
+            Box(
+                Modifier.fillMaxWidth().height(if (focused) 26.dp else 18.dp)
+                    .focusRequester(seekFocus)
+                    .onKeyEvent { ev ->
+                        if (ev.type != KeyEventType.KeyDown) return@onKeyEvent false
+                        val rep = ev.nativeKeyEvent.repeatCount
+                        when (ev.key) {
+                            Key.DirectionLeft -> { seekBy(-stepFor(rep)); true }
+                            Key.DirectionRight -> { seekBy(stepFor(rep)); true }
+                            Key.DirectionCenter, Key.Enter, Key.NumPadEnter -> { togglePlay(); true }
+                            else -> false
+                        }
+                    }
+                    .focusable(interactionSource = interaction),
+                contentAlignment = Alignment.CenterStart,
+            ) {
+                Box(Modifier.fillMaxWidth().height(if (focused) 6.dp else 4.dp).clip(RoundedCornerShape(3.dp)).background(Color.White.copy(alpha = 0.25f)))
+                Box(Modifier.fillMaxWidth(frac).height(if (focused) 6.dp else 4.dp).clip(RoundedCornerShape(3.dp)).background(Tc.accent))
+                Box(
+                    Modifier.fillMaxWidth(frac).height(if (focused) 26.dp else 18.dp),
+                    contentAlignment = Alignment.CenterEnd,
+                ) {
+                    Box(Modifier.size(if (focused) 22.dp else 12.dp).clip(RoundedCornerShape(50)).background(if (focused) Color.White else Tc.accent))
                 }
             }
         }

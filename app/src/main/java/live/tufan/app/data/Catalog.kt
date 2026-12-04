@@ -128,7 +128,7 @@ object Catalog {
         private class Part(val sourceId: String, val feedId: String, var page: Int = 1, var done: Boolean = false)
 
         private val parts = def.parts.map { Part(it.first, it.second) }
-        private val seen = HashSet<String>()
+        private val seen = Deduper()
         private val mutex = Mutex()
         val items = mutableListOf<MediaItem>()
         val hasMore: Boolean get() = parts.any { !it.done && Catalog.usable(it.sourceId) }
@@ -153,10 +153,9 @@ object Catalog {
             // interleave round-robin so no single site dominates
             val maxLen = results.maxOfOrNull { it.size } ?: 0
             for (i in 0 until maxLen) for (r in results) {
-                val it2 = r.getOrNull(i) ?: continue
+                val it2 = normalize(r.getOrNull(i) ?: continue)
                 remember(it2)
-                val k = Names.mergeKey(it2.title, it2.year)
-                if (seen.add(k)) items += it2
+                if (seen.add(it2)) items += it2
             }
             return items.toList()
           }
@@ -167,26 +166,55 @@ object Catalog {
 
     private val alternates = HashMap<String, LinkedHashMap<String, MediaItem>>()
 
+    /** Cleans a catalogue item: tidy title, quality/year/dub moved into their own fields. */
+    fun normalize(item: MediaItem): MediaItem {
+        if (item.kind != Kind.MOVIE && item.kind != Kind.SERIES) return item
+        return item.copy(
+            title = Names.tidyTitle(item.title),
+            quality = item.quality ?: Names.quality(item.title),
+            year = item.year ?: Names.year(item.title.replace(Regex("""(?i)\b(19|20)\d{2}p\b"""), "")),
+            subtitle = item.subtitle ?: Names.dubTag(item.title),
+        )
+    }
+
+    private fun yearsMatch(a: String?, b: String?): Boolean {
+        if (a == null || b == null) return true
+        val x = a.toIntOrNull() ?: return true
+        val y = b.toIntOrNull() ?: return true
+        return kotlin.math.abs(x - y) <= 1
+    }
+
+    /** Detects the same title arriving from different sites (remakes with distant years stay separate). */
+    class Deduper {
+        private val years = HashMap<String, MutableList<String?>>()
+        fun add(item: MediaItem): Boolean {
+            val k = item.kind.name + ":" + Names.titleKey(item.title)
+            val ys = years.getOrPut(k) { mutableListOf() }
+            val dup = ys.any { Catalog.yearsMatch(it, item.year) }
+            ys += item.year
+            return !dup
+        }
+    }
+
     fun remember(item: MediaItem) {
         if (item.kind != Kind.MOVIE && item.kind != Kind.SERIES) return
-        val k = Names.mergeKey(item.title, item.year)
+        val k = item.kind.name + ":" + Names.titleKey(item.title)
         synchronized(alternates) { alternates.getOrPut(k) { LinkedHashMap() }.putIfAbsent(item.key, item) }
     }
 
     /** Same title on other servers: from what has been seen plus a quick search. */
     suspend fun alternatesFor(item: MediaItem): List<MediaItem> = coroutineScope {
-        val key = Names.mergeKey(item.title, item.year)
-        val keyNoYear = Names.mergeKey(item.title, null)
+        val key = item.kind.name + ":" + Names.titleKey(item.title)
+        val keyNoYear = Names.titleKey(item.title)
         val found = LinkedHashMap<String, MediaItem>()
-        synchronized(alternates) { alternates[key]?.values?.forEach { found[it.key] = it } }
+        synchronized(alternates) { alternates[key]?.values?.filter { yearsMatch(it.year, item.year) }?.forEach { found[it.key] = it } }
         val others = vodSources.filter { it.id != item.sourceId && usable(it.id) }
         others.map { s ->
             async { withTimeoutOrNull(8000) { runCatching { s.search(item.title) }.getOrNull() } ?: emptyList() }
-        }.awaitAll().flatten().forEach { r ->
+        }.awaitAll().flatten().map(::normalize).forEach { r ->
             if (r.kind != item.kind) return@forEach
-            val sameTitle = Names.mergeKey(r.title, null) == keyNoYear
-            val yearOk = item.year == null || r.year == null || r.year == item.year
-            if (sameTitle && yearOk) { found.putIfAbsent(r.key, r); remember(r) }
+            val sameTitle = Names.titleKey(r.title) == keyNoYear
+            if (sameTitle && yearsMatch(r.year, item.year)) { found.putIfAbsent(r.key, r); remember(r) }
         }
         found.values.filter { it.key != item.key }
     }
@@ -196,7 +224,7 @@ object Catalog {
     suspend fun homeExtras(): List<Row> = coroutineScope {
         listOf(circle, haat).filter { usable(it.id) }.map { s ->
             async { withTimeoutOrNull(12000) { runCatching { s.homeRows() }.getOrNull() } ?: emptyList() }
-        }.awaitAll().flatten().onEach { r -> r.items.forEach(::remember) }
+        }.awaitAll().flatten().map { r -> r.copy(items = r.items.map(::normalize).onEach(::remember)) }
     }
 
     // ------------------------------------------------------------ search
@@ -214,11 +242,15 @@ object Catalog {
         val merged = LinkedHashMap<String, MediaItem>()
         val maxLen = lists.maxOfOrNull { it.size } ?: 0
         for (i in 0 until maxLen) for (l in lists) {
-            val it2 = l.getOrNull(i) ?: continue
+            val it2 = normalize(l.getOrNull(i) ?: continue)
             remember(it2)
-            val k = Names.mergeKey(it2.title, it2.year)
-            val existing = merged[k]
-            if (existing == null || (existing.poster == null && it2.poster != null)) merged[k] = it2
+            val tk = it2.kind.name + ":" + Names.titleKey(it2.title)
+            val existingKey = merged.keys.firstOrNull { k -> k.substringBeforeLast('#') == tk && yearsMatch(merged[k]?.year, it2.year) }
+            if (existingKey == null) merged[tk + "#" + (it2.year ?: "")] = it2
+            else {
+                val ex = merged[existingKey]!!
+                if (ex.poster == null && it2.poster != null) merged[existingKey] = it2.copy(year = it2.year ?: ex.year)
+            }
         }
         val ql = q.lowercase()
         val ranked = merged.values.sortedWith(compareBy<MediaItem>(

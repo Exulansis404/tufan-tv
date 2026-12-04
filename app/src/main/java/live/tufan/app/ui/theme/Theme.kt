@@ -57,5 +57,11 @@ private val typo = Typography(
 
 @Composable
 fun TufanTheme(content: @Composable () -> Unit) {
-    MaterialTheme(colorScheme = scheme, typography = typo, content = content)
+    MaterialTheme(colorScheme = scheme, typography = typo) {
+        // Text defaults to white everywhere (without this, plain Text renders black).
+        androidx.compose.runtime.CompositionLocalProvider(
+            androidx.compose.material3.LocalContentColor provides Tc.text,
+            content = content,
+        )
+    }
 }

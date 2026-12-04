@@ -39,8 +39,8 @@ object Names {
         s = s.replace('_', ' ')
         // dots used as spaces
         if (s.count { it == '.' } >= 2 && !s.contains(' ')) s = s.replace('.', ' ')
-        // cut at the year if present (keep text before it)
-        val y = yearRx.find(s)
+        // cut at the (last) year if present, so "Blade Runner 2049 (2017)" keeps 2049
+        val y = yearRx.findAll(s).lastOrNull()
         if (y != null && y.range.first > 1) {
             s = s.substring(0, y.range.first)
         }
@@ -54,7 +54,37 @@ object Names {
         return if (s.isBlank()) raw.substringBeforeLast('.').trim() else s
     }
 
+    private val tidyRx = Regex(
+        """(?i)(?<![a-z])(2160p|1080p|720p|480p|360p|4k|uhd|hdr10\+?|hdr|web-?dl|web-?rip|webrip|blu-?ray|brrip|bdrip|hdrip|dvdrip|dvdscr|hdtv|hdtc|hd-?cam|camrip|pre-?dvd|x264|x265|h\.?264|h\.?265|hevc|10-?bit|esubs?|msubs?|dual[ -]audio|multi[ -]audio|full movie|org audio|uncut|extended cut|extended|remastered)(?![a-z])"""
+    )
+
+    private val dubRx = Regex("""(?i)\(?\b((hindi|bangla|bengali|english|tamil|telugu|korean|multi)\s+)?dubbed\b\)?""")
+
+    /** "Hindi Dubbed" etc. if the raw title says so. */
+    fun dubTag(raw: String): String? = dubRx.find(raw)?.value?.trim('(', ')', ' ')
+        ?.split(' ')?.joinToString(" ") { w -> w.lowercase(Locale.ROOT).replaceFirstChar { it.uppercase() } }
+
+    /**
+     * Display title for catalogue items: strips resolution / release tags and a trailing
+     * "(2024)" but, unlike [cleanTitle], never cuts real words or numbers out of the name.
+     */
+    fun tidyTitle(raw: String): String {
+        var s = raw.replace('_', ' ').trim()
+        s = s.replace(Regex("""\[[^\]]*]"""), " ").replace(Regex("""\{[^}]*}"""), " ")
+        s = s.replace(Regex("""\(\(?\s*(19|20)\d{2}\s*\)?\)"""), " ")
+        s = s.replace(Regex("""\s+I\s+.*$"""), " ")              // "Movie I Hindi Dubbed I WEBDL"
+        s = s.replace(Regex("""(?i)\(?\s*TV (Series|Mini-?Series|Show)[^)]*\)?"""), " ")
+        s = s.replace(Regex("""(?i)\s+(Season|S)\s*\d{1,2}\b.*$"""), " ")
+        s = tidyRx.replace(s, " ")
+        s = dubRx.replace(s, " ")
+        s = s.replace(Regex("""\(\s*\)"""), " ")
+        s = s.replace(Regex("""\s{2,}"""), " ").trim(' ', '-', '|', '·', ',', '.', ':')
+        return s.ifBlank { raw.trim() }
+    }
+
     /** Key used to merge the same title found on different servers. */
+    fun titleKey(title: String): String = mergeKey(tidyTitle(title), null).removeSuffix("|")
+
     fun mergeKey(title: String, year: String?): String {
         val t = title.lowercase(Locale.ROOT)
             .replace("&", "and")

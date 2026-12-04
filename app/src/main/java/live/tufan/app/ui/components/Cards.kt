@@ -180,31 +180,72 @@ fun ContinueCard(h: HistoryEntry, onClick: () -> Unit) {
     }
 }
 
+private val groupColors = mapOf(
+    "Sports" to Color(0xFF1E9E5A), "Bangla" to Color(0xFFE2232E), "News" to Color(0xFF2F7BEA),
+    "Hindi" to Color(0xFFF08A24), "Movies" to Color(0xFF9B51E0), "English" to Color(0xFF20A4B8),
+    "Kids" to Color(0xFFF2C12E), "Music" to Color(0xFFE0479E), "Religious" to Color(0xFF3BB273),
+)
+
+fun groupColor(group: String?): Color = groupColors[group] ?: Color(0xFF6B7080)
+
+/** Channel logo on a uniform rounded plate; initials badge if the logo is missing or broken. */
+@Composable
+fun ChannelLogo(ch: Channel, modifier: Modifier = Modifier, focused: Boolean = false) {
+    var failed by remember(ch.key) { mutableStateOf(ch.logo == null) }
+    val accent = groupColor(ch.group)
+    Box(
+        modifier.clip(RoundedCornerShape(14.dp))
+            .background(
+                if (failed) Brush.linearGradient(listOf(accent, accent.copy(alpha = 0.55f)))
+                else Brush.verticalGradient(listOf(Color(0xFFFAFAFC), Color(0xFFE6E7EC)))
+            ),
+        contentAlignment = Alignment.Center,
+    ) {
+        if (!failed) {
+            AsyncImage(
+                ch.logo, ch.name, contentScale = ContentScale.Fit,
+                modifier = Modifier.fillMaxSize().padding(horizontal = 14.dp, vertical = 10.dp),
+                onError = { failed = true },
+            )
+        } else {
+            val initials = ch.name.split(' ', '-').filter { it.isNotBlank() }.take(2)
+                .joinToString("") { w -> if (w.all { it.isDigit() }) w else w.take(1) }.uppercase()
+            Text(initials, color = Color.White, style = MaterialTheme.typography.headlineSmall, fontWeight = FontWeight.Black)
+        }
+    }
+}
+
 @Composable
 fun ChannelCard(ch: Channel, onClick: () -> Unit, modifier: Modifier = Modifier) {
-    val w = if (LocalIsTv.current) 168.dp else 140.dp
+    val w = if (LocalIsTv.current) 176.dp else 150.dp
+    val accent = groupColor(ch.group)
     Column(modifier.width(w)) {
-        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 10f)) { focused ->
+        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 11f), shape = RoundedCornerShape(16.dp)) { focused ->
             Box(
-                Modifier.fillMaxSize().background(
-                    Brush.linearGradient(listOf(if (focused) Tc.surface3 else Tc.surface2, Tc.surface))
-                ),
+                Modifier.fillMaxSize()
+                    .background(Brush.linearGradient(listOf(if (focused) accent.copy(alpha = 0.55f) else Tc.surface2, Tc.surface)))
+                    .padding(10.dp),
                 contentAlignment = Alignment.Center,
             ) {
-                if (ch.logo != null) {
-                    AsyncImage(ch.logo, ch.name, contentScale = ContentScale.Fit, modifier = Modifier.fillMaxSize().padding(14.dp))
-                } else {
-                    Text(ch.name, style = MaterialTheme.typography.titleMedium, textAlign = TextAlign.Center, modifier = Modifier.padding(8.dp))
+                ChannelLogo(ch, Modifier.fillMaxWidth(0.86f).aspectRatio(16f / 9f), focused)
+                Row(
+                    Modifier.align(Alignment.TopStart).background(Color.Black.copy(alpha = 0.55f), RoundedCornerShape(50))
+                        .padding(horizontal = 6.dp, vertical = 2.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(Modifier.size(6.dp).background(Tc.accent, RoundedCornerShape(50)))
+                    Spacer(Modifier.width(4.dp))
+                    Text("LIVE", style = MaterialTheme.typography.labelSmall, color = Color.White)
                 }
-                Text(
-                    "LIVE", style = MaterialTheme.typography.labelSmall, color = Color.White,
-                    modifier = Modifier.align(Alignment.TopEnd).padding(6.dp)
-                        .background(Tc.accent, RoundedCornerShape(3.dp)).padding(horizontal = 4.dp, vertical = 1.dp),
-                )
             }
         }
-        Spacer(Modifier.height(5.dp))
+        Spacer(Modifier.height(6.dp))
         Text(ch.name, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(6.dp).background(accent, RoundedCornerShape(50)))
+            Spacer(Modifier.width(5.dp))
+            Text(ch.group, style = MaterialTheme.typography.bodySmall, color = Tc.muted, maxLines = 1)
+        }
     }
 }
 

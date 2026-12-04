@@ -76,7 +76,8 @@ fun serverName(sourceId: String?): String {
 private data class VersionOption(val label: String, val sub: String, val playable: Playable?, val alt: MediaItem?)
 
 @Composable
-fun DetailScreen(item: MediaItem) {
+fun DetailScreen(rawItem: MediaItem) {
+    val item = remember(rawItem.key) { Catalog.normalize(rawItem) }
     val ctx = LocalContext.current
     val tv = LocalIsTv.current
     val scope = rememberCoroutineScope()
@@ -86,9 +87,11 @@ fun DetailScreen(item: MediaItem) {
     var alts by remember(item.key) { mutableStateOf<List<MediaItem>>(emptyList()) }
     var seasonIdx by remember(item.key) { mutableStateOf(0) }
     var fav by remember(item.key) { mutableStateOf(Store.isFavorite(item)) }
+    var active by remember(item.key) { mutableStateOf(item) }
 
-    LaunchedEffect(item.key) {
-        try { detail = Catalog.detail(item) } catch (e: Exception) { error = "Couldn't load this title (${e.message ?: "network error"})." }
+    LaunchedEffect(active.key) {
+        detail = null; error = null; seasonIdx = 0
+        try { detail = Catalog.detail(active) } catch (e: Exception) { error = "Couldn't load this title (${e.message ?: "network error"})." }
     }
     LaunchedEffect(item.key) { meta = runCatching { Meta.lookup(item.title, item.year, item.kind, full = true) }.getOrNull() }
     LaunchedEffect(item.key) { alts = runCatching { Catalog.alternatesFor(item) }.getOrDefault(emptyList()) }
@@ -97,7 +100,7 @@ fun DetailScreen(item: MediaItem) {
     val description = d?.description ?: meta?.overview
     val rating = d?.rating ?: meta?.rating
     val genres = (d?.genres?.takeIf { it.isNotEmpty() } ?: meta?.genres ?: emptyList()).take(4)
-    val shown = (d?.item ?: item).let { base ->
+    val shown = item.let { base ->
         base.copy(
             poster = base.poster ?: item.poster ?: meta?.poster,
             backdrop = meta?.backdrop ?: base.backdrop ?: item.backdrop,
@@ -124,10 +127,11 @@ fun DetailScreen(item: MediaItem) {
 
     val versionOptions: List<VersionOption> = buildList {
         d?.versions?.forEach { p ->
-            add(VersionOption(p.label?.takeIf { it.isNotBlank() } ?: shown.quality ?: "Play", serverName(p.sourceId ?: item.sourceId), p, null))
+            val lbl = p.label?.takeIf { it.isNotBlank() } ?: listOfNotNull(shown.quality, shown.subtitle).joinToString(" · ").ifBlank { "Play" }
+            add(VersionOption(lbl, serverName(p.sourceId ?: item.sourceId), p, null))
         }
         if (!isSeries) alts.forEach { a ->
-            add(VersionOption(a.quality ?: a.subtitle ?: "Alternate", serverName(a.sourceId), null, a))
+            add(VersionOption(listOfNotNull(a.quality, a.subtitle).joinToString(" · ").ifBlank { "Play" }, serverName(a.sourceId), null, a))
         }
     }
 
@@ -207,6 +211,22 @@ fun DetailScreen(item: MediaItem) {
                 item {
                     LazyRow(contentPadding = PaddingValues(horizontal = screenPad()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(versionOptions) { v -> VersionCard(v) { playVersion(v) } }
+                    }
+                }
+            }
+            val seriesSources = listOf(item) + alts.filter { it.kind == Kind.SERIES }
+            if (isSeries && seriesSources.size > 1) {
+                item {
+                    Text("Source", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = screenPad(), top = 16.dp))
+                }
+                item {
+                    LazyRow(
+                        contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
+                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    ) {
+                        items(seriesSources) { src ->
+                            Chip(listOfNotNull(serverName(src.sourceId), src.quality, src.subtitle).joinToString(" · "), src.key == active.key) { active = src }
+                        }
                     }
                 }
             }
