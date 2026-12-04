@@ -5,6 +5,7 @@ import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
@@ -152,7 +153,7 @@ fun SearchScreen() {
             Column(Modifier.padding(horizontal = screenPad(), vertical = 12.dp)) {
                 Text("Try", color = Tc.muted, style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(8.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("Avatar", "Pushpa", "Money Heist", "T Sports", "Jawan").forEach { s -> Chip(s, false) { query = s; run(s, false) } }
                 }
             }
@@ -226,7 +227,7 @@ fun SettingsScreen() {
                 Text("Auto uses the fast built-in player and switches to the VLC engine by itself when a file needs it (DTS/AC3 audio, unusual formats).",
                     color = Tc.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.widthIn(max = 720.dp))
                 Spacer(Modifier.height(10.dp))
-                Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                     listOf("auto" to "Auto (recommended)", "exo" to "Built-in only", "vlc" to "VLC always").forEach { (v, label) ->
                         Chip(label, Store.engine.value == v) { Store.setEngine(v) }
                     }
