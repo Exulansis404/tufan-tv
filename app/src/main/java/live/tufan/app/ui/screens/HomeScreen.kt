@@ -134,7 +134,15 @@ fun HomeScreen() {
         if (Store.history.isNotEmpty()) {
             item {
                 Column(Modifier.padding(vertical = 8.dp)) {
-                    SectionTitle("Continue watching")
+                    SectionTitle(
+                        "Continue watching",
+                        action = if (Nav.editContinue.value) "Done" else "Edit",
+                        onAction = { Nav.editContinue.value = !Nav.editContinue.value },
+                    )
+                    if (Nav.editContinue.value) Text(
+                        "Select a title to remove it",
+                        color = Tc.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = screenPad()),
+                    )
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),

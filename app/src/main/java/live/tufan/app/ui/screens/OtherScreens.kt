@@ -221,7 +221,15 @@ fun MyListScreen() {
         if (tv) item { Text("My List", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(start = screenPad(), top = 28.dp)) }
         if (Store.history.isNotEmpty()) item {
             Column(Modifier.padding(vertical = 8.dp)) {
-                SectionTitle("Continue watching", action = "Clear", onAction = { Store.clearHistory() })
+                SectionTitle(
+                    "Continue watching",
+                    action = if (Nav.editContinue.value) "Done" else "Edit",
+                    onAction = { Nav.editContinue.value = !Nav.editContinue.value },
+                )
+                if (Nav.editContinue.value) Row(Modifier.padding(horizontal = screenPad()), verticalAlignment = Alignment.CenterVertically) {
+                    Text("Select a title to remove it", color = Tc.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.weight(1f))
+                    PillButton("Clear all", onClick = { Store.clearHistory(); Nav.editContinue.value = false }, small = true)
+                }
                 LazyRow(contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
                     items(Store.history.toList(), key = { it.item.key }) { h -> ContinueCard(h) { Nav.resume(ctx, h) } }
                 }

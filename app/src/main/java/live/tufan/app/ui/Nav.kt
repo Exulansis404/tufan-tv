@@ -33,6 +33,8 @@ data class MenuSpec(val title: String, val options: List<Pair<String, () -> Unit
 /** Simple navigation: a selected tab plus a stack of pushed screens. */
 object Nav {
     val menu = mutableStateOf<MenuSpec?>(null)
+    /** "Edit" mode for the Continue watching row: selecting a card removes it. */
+    val editContinue = mutableStateOf(false)
     /** Bumped by "Refresh" so screens reload from the servers. */
     val generation = mutableStateOf(0)
 
@@ -45,7 +47,7 @@ object Nav {
 
     fun push(d: Dest) { stack.add(d) }
     fun pop(): Boolean = if (stack.isNotEmpty()) { stack.removeAt(stack.size - 1); true } else false
-    fun selectTab(t: Tab) { stack.clear(); tab.value = t }
+    fun selectTab(t: Tab) { stack.clear(); tab.value = t; editContinue.value = false }
 
     /** Opens whatever the user picked from a list. */
     fun open(ctx: Context, item: MediaItem) {

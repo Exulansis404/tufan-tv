@@ -47,8 +47,10 @@ import androidx.compose.ui.input.key.Key
 import androidx.compose.ui.input.key.KeyEventType
 import androidx.compose.ui.input.key.key
 import androidx.compose.ui.input.key.onKeyEvent
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.material.icons.filled.CheckCircle
+import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
 import live.tufan.app.data.Store
 import live.tufan.app.ui.Nav
@@ -88,16 +90,46 @@ fun FocusCard(
     val focused by interaction.collectIsFocusedAsState()
     val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "scale")
     LaunchedEffect(focused) { onFocus?.invoke(focused) }
+    val pressAt = remember { LongArray(1) }
+    val longDone = remember { BooleanArray(1) }
     Box(
         modifier
             .scale(scale)
             .clip(shape)
             .border(if (focused) 2.5.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
-            .onKeyEvent { ev ->
+            .onPreviewKeyEvent { ev ->
+                if (onLongClick == null) return@onPreviewKeyEvent false
+                val code = ev.nativeKeyEvent.keyCode
                 // Remote "Menu" / "Options" key opens the same actions as a long-press.
-                if (onLongClick != null && ev.type == KeyEventType.KeyUp && (ev.key == Key.Menu || ev.nativeKeyEvent.keyCode == android.view.KeyEvent.KEYCODE_MENU)) {
-                    onLongClick(); true
-                } else false
+                if (code == android.view.KeyEvent.KEYCODE_MENU || ev.key == Key.Menu) {
+                    if (ev.type == KeyEventType.KeyUp) onLongClick()
+                    return@onPreviewKeyEvent true
+                }
+                val ok = code == android.view.KeyEvent.KEYCODE_DPAD_CENTER || code == android.view.KeyEvent.KEYCODE_ENTER ||
+                    code == android.view.KeyEvent.KEYCODE_NUMPAD_ENTER
+                if (!ok) return@onPreviewKeyEvent false
+                // Detect "hold OK" ourselves: remotes report long presses in different ways.
+                val now = android.os.SystemClock.uptimeMillis()
+                when (ev.type) {
+                    KeyEventType.KeyDown -> {
+                        val n = ev.nativeKeyEvent
+                        if (n.repeatCount == 0 && !n.isLongPress) { pressAt[0] = now; longDone[0] = false }
+                        else if (!longDone[0] && (n.isLongPress || n.repeatCount >= 2 || now - pressAt[0] > 600)) {
+                            longDone[0] = true; onLongClick()
+                        }
+                        true
+                    }
+                    KeyEventType.KeyUp -> {
+                        when {
+                            longDone[0] -> longDone[0] = false
+                            pressAt[0] > 0 && now - pressAt[0] > 600 -> onLongClick()
+                            else -> onClick()
+                        }
+                        pressAt[0] = 0
+                        true
+                    }
+                    else -> false
+                }
             }
             .combinedClickable(interactionSource = interaction, indication = null, onLongClick = onLongClick, onClick = onClick)
     ) { content(focused) }
@@ -200,8 +232,9 @@ fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifi
 @Composable
 fun ContinueCard(h: HistoryEntry, onClick: () -> Unit) {
     val w = if (LocalIsTv.current) 260.dp else 220.dp
+    val editing = Nav.editContinue.value
     Column(Modifier.width(w)) {
-        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), onLongClick = {
+        FocusCard({ if (editing) Store.removeHistory(h.item) else onClick() }, Modifier.fillMaxWidth().aspectRatio(16f / 9f), onLongClick = {
             Nav.showMenu(
                 h.item.title,
                 "Remove from Continue watching" to { Store.removeHistory(h.item) },
@@ -210,7 +243,16 @@ fun ContinueCard(h: HistoryEntry, onClick: () -> Unit) {
         }) { _ ->
             Poster(h.item, Modifier.fillMaxSize(), wantBackdrop = true)
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Color.Black.copy(alpha = 0.8f)))))
-            Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(40.dp)
+            if (editing) {
+                Row(
+                    Modifier.align(Alignment.Center).background(Tc.accent, RoundedCornerShape(50)).padding(horizontal = 14.dp, vertical = 8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Icon(Icons.Filled.Close, null, tint = Color.White, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Remove", color = Color.White, style = MaterialTheme.typography.labelLarge)
+                }
+            } else Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(40.dp)
                 .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(50)).padding(6.dp))
             LinearProgressIndicator(
                 progress = { h.progress }, color = Tc.accent, trackColor = Color.White.copy(alpha = 0.25f),
