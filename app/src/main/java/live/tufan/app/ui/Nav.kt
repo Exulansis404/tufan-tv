@@ -133,6 +133,8 @@ object FocusMemory {
     var entryAttached = 0
     /** set when a screen opened from the content (push / back / app start) should take focus */
     var wantContent = true
+    /** true while focus is somewhere inside the content area (not the side menu) */
+    var contentHasFocus = false
 
     fun target(screen: String): androidx.compose.ui.focus.FocusRequester? {
         last[screen]?.let { k -> live["$screen|$k"]?.let { return it } }
