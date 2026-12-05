@@ -39,6 +39,9 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.async
+import kotlinx.coroutines.awaitAll
 import live.tufan.app.data.Catalog
 import live.tufan.app.data.Channel
 import live.tufan.app.data.Store
@@ -55,12 +58,19 @@ import live.tufan.app.ui.components.PillButton
 import live.tufan.app.ui.components.Poster
 import live.tufan.app.ui.components.SectionTitle
 import live.tufan.app.ui.components.SkeletonRow
+import live.tufan.app.ui.components.TvRow
+import live.tufan.app.ui.components.EndTile
+import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.filled.Edit
+import androidx.compose.material.icons.filled.LiveTv
 import live.tufan.app.ui.components.tvEntry
 import live.tufan.app.ui.components.screenPad
 import live.tufan.app.ui.theme.LocalIsTv
 import live.tufan.app.ui.theme.Tc
 
 /** Keeps loaded feeds alive between screens so going back is instant. */
+private val homeFeeds = listOf("m_latest", "s_latest", "m_hindi", "m_english", "m_south", "m_dubbed", "s_hindi", "m_bangla", "m_anim", "s_anime", "m_foreign")
+
 object Feeds {
     private val pagers = HashMap<String, Catalog.Pager>()
 
@@ -75,6 +85,22 @@ object Feeds {
         return pagers.getOrPut(key) { Catalog.Pager(Catalog.feedDef(key)!!) }
     }
 
+    /** Loads the first page of rows in the background (a few at a time) so they're ready before you scroll to them. */
+    private val preloading = HashSet<String>()
+    private val scope = kotlinx.coroutines.CoroutineScope(kotlinx.coroutines.SupervisorJob() + kotlinx.coroutines.Dispatchers.Main)
+    fun preload(keys: List<String>) {
+        val gen = Nav.generation.value
+        val todo = keys.filter { preloading.add("$gen/$it") }
+        if (todo.isEmpty()) return
+        scope.launch {
+            kotlinx.coroutines.delay(800)
+            todo.chunked(3).forEach { chunk ->
+                if (Nav.generation.value != gen) return@launch
+                chunk.map { k -> async { runCatching { pager(k)?.loadMore(onlyIfEmpty = true) } } }.awaitAll()
+            }
+        }
+    }
+
     var extras: List<ContentRow>? = null
     var channels: List<Channel>? = null
 }
@@ -87,7 +113,7 @@ fun FeedRow(key: String, titleOverride: String? = null, entry: Boolean = false) 
     var items by remember(key, gen) { mutableStateOf(pager.items.toList()) }
     var loading by remember(key, gen) { mutableStateOf(items.isEmpty()) }
     LaunchedEffect(key, gen) {
-        if (items.isEmpty()) items = runCatching { pager.loadMore() }.getOrDefault(emptyList())
+        if (items.isEmpty()) items = runCatching { pager.loadMore(onlyIfEmpty = true) }.getOrDefault(emptyList())
         loading = false
         if (items.isNotEmpty()) live.tufan.app.ui.Startup.contentReady.value = true
     }
@@ -103,6 +129,7 @@ fun HomeScreen() {
     var extras by remember(gen) { mutableStateOf(Feeds.extras ?: emptyList()) }
     var channels by remember(gen) { mutableStateOf(Feeds.channels ?: emptyList()) }
     var channelsLoading by remember(gen) { mutableStateOf(Feeds.channels == null) }
+    LaunchedEffect(gen) { Feeds.preload(homeFeeds) }
     var hero by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var newItems by remember(gen) { mutableStateOf<List<MediaItem>>(emptyList()) }
     LaunchedEffect(gen) {
@@ -132,7 +159,7 @@ fun HomeScreen() {
     LaunchedEffect(extras) {
         val fromExtras = extras.flatMap { it.items }.distinctBy { it.key }.take(8)
         hero = fromExtras.ifEmpty {
-            Feeds.pager("m_latest")?.let { p -> (if (p.items.isEmpty()) runCatching { p.loadMore() }.getOrDefault(emptyList()) else p.items).take(8) } ?: emptyList()
+            Feeds.pager("m_latest")?.let { p -> runCatching { p.loadMore(onlyIfEmpty = true) }.getOrDefault(emptyList()).take(8) } ?: emptyList()
         }
         heroDone = true
     }
@@ -152,38 +179,51 @@ fun HomeScreen() {
                 Column(Modifier.padding(vertical = 8.dp)) {
                     SectionTitle(
                         "Continue watching",
-                        action = if (Nav.editContinue.value) "Done" else "Edit",
+                        action = if (isTv) null else if (Nav.editContinue.value) "Done" else "Edit",
                         onAction = { Nav.editContinue.value = !Nav.editContinue.value },
                     )
                     if (Nav.editContinue.value) Text(
                         "Select a title to remove it",
                         color = Tc.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = screenPad()),
                     )
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) { itemsIndexed(Store.history.take(15), key = { _, h -> h.item.key }) { i, h -> ContinueCard(h, entry = i == 0) { Nav.resume(ctx, h) } } }
+                    val hist = Store.history.take(15)
+                    TvRow(
+                        firstKey = hist.firstOrNull()?.let { "cw/" + it.item.key },
+                        contentPadding = PaddingValues(horizontal = screenPad(), vertical = if (isTv) 14.dp else 8.dp),
+                        spacing = if (isTv) 18.dp else 14.dp,
+                    ) {
+                        itemsIndexed(hist, key = { _, h -> h.item.key }) { i, h -> ContinueCard(h, entry = i == 0) { Nav.resume(ctx, h) } }
+                        if (isTv) item(key = "__edit") {
+                            EndTile(
+                                if (Nav.editContinue.value) "Done" else "Edit",
+                                if (Nav.editContinue.value) Icons.Filled.Check else Icons.Filled.Edit,
+                                { Nav.editContinue.value = !Nav.editContinue.value }, wide = true, focusKey = "cw/__edit",
+                            )
+                        }
+                    }
                 }
             }
         }
         if (channels.isNotEmpty()) {
             item {
                 Column(Modifier.padding(vertical = 8.dp)) {
-                    SectionTitle("Live now", action = "All channels", onAction = { Nav.selectTab(Tab.Live) })
-                    LazyRow(
-                        contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(14.dp),
+                    SectionTitle("Live now", action = if (isTv) null else "All channels", onAction = { Nav.selectTab(Tab.Live) })
+                    val favs = Store.favChannels.mapNotNull { k -> channels.firstOrNull { it.key == k } }
+                    val ordered = (favs + channels).distinctBy { it.key }
+                    TvRow(
+                        firstKey = ordered.firstOrNull()?.let { "live/" + it.key },
+                        contentPadding = PaddingValues(horizontal = screenPad(), vertical = if (isTv) 14.dp else 8.dp),
+                        spacing = if (isTv) 18.dp else 14.dp,
                     ) {
-                        val favs = Store.favChannels.mapNotNull { k -> channels.firstOrNull { it.key == k } }
-                        val ordered = (favs + channels).distinctBy { it.key }
                         items(ordered.take(24), key = { it.key }) { ch -> ChannelCard(ch, { Nav.playChannel(ctx, ch, ordered) }, focusKey = "live/" + ch.key) }
+                        if (isTv) item(key = "__all") { EndTile("All channels", Icons.Filled.LiveTv, { Nav.selectTab(Tab.Live) }, focusKey = "live/__all") }
                     }
                 }
             }
         } else if (channelsLoading && !Catalog.allOffline) item(key = "liveSk") { SkeletonRow("Live now", wide = true) }
         if (newItems.size >= 3) item(key = "new") { ItemRow("New this week", newItems, onItem = { Nav.open(ctx, it) }) }
         extras.forEach { r -> item(key = "x" + r.title) { ItemRow(r.title, r.items, onItem = { Nav.open(ctx, it) }) } }
-        listOf("m_latest", "s_latest", "m_hindi", "m_english", "m_south", "m_dubbed", "s_hindi", "m_bangla", "m_anim", "s_anime", "m_foreign")
+        homeFeeds
             .forEach { k -> item(key = k) { FeedRow(k, entry = k == "m_latest" && Store.history.isEmpty() && hero.isEmpty()) } }
     }
 }

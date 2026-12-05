@@ -18,6 +18,19 @@ for t in Movies Live Library Settings; do
 done
 # TV layout, driven with the D-pad like a remote (a key press first takes the emulator out of touch mode, as on a real TV)
 adb shell input keyevent DPAD_LEFT
+# TVs are landscape
+adb shell settings put system accelerometer_rotation 0
+adb shell settings put system user_rotation 1
+# browsing the rows on Home
+adb shell am force-stop live.tufan.app
+adb shell am start -W -n $A --es tab Home --ez forceTv true
+sleep 20
+for k in DPAD_DOWN DPAD_DOWN DPAD_RIGHT DPAD_RIGHT DPAD_RIGHT; do adb shell input keyevent $k; sleep 0.6; done
+sleep 1
+adb exec-out screencap -p > smoke/tv-Home-browse.png
+for k in DPAD_DOWN DPAD_DOWN DPAD_UP; do adb shell input keyevent $k; sleep 0.6; done
+sleep 1
+adb exec-out screencap -p > smoke/tv-Home-browse2.png
 for t in Home Movies Live Library Settings; do
   adb shell am force-stop live.tufan.app
   adb shell am start -W -n $A --es tab $t --ez forceTv true

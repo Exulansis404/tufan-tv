@@ -151,9 +151,11 @@ object Catalog {
         val items = mutableListOf<MediaItem>()
         val hasMore: Boolean get() = parts.any { !it.done && Catalog.usable(it.sourceId) }
 
-        suspend fun loadMore(): List<MediaItem> {
+        /** Loads the next page. With [onlyIfEmpty], returns what's there if a page is already loaded. */
+        suspend fun loadMore(onlyIfEmpty: Boolean = false): List<MediaItem> {
           Catalog.awaitChecked()
           mutex.withLock {
+            if (onlyIfEmpty && items.isNotEmpty()) return items.toList()
             val active = parts.filter { !it.done && Catalog.usable(it.sourceId) }
             if (active.isEmpty()) return items.toList()
             val results: List<List<MediaItem>> = coroutineScope {

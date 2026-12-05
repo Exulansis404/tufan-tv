@@ -161,7 +161,6 @@ object Startup {
     var demo = false
 }
 
-/** Scrolls so the focused tile sits near the start of a row / top of the page ("pivot"), with a calm animation. */
 @OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 private val PivotSpec = object : androidx.compose.foundation.gestures.BringIntoViewSpec {
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
@@ -216,9 +215,25 @@ private fun Root() {
         android.util.Log.d("TufanFocus", "fallback to menu on $screen")
         runCatching { FocusMemory.rail.requestFocus() }
     }
-    Box(Modifier.fillMaxSize().background(Tc.bg)) {
+    val lastMove = remember { longArrayOf(0L) }
+    Box(
+        Modifier.fillMaxSize().background(Tc.bg)
+            .onPreviewKeyEvent { ev ->
+                // Holding a direction on the remote fires ~20 repeats a second; pace them so lists
+                // glide at a steady speed instead of stuttering through half-finished animations.
+                if (!tv || ev.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                val n = ev.nativeKeyEvent
+                val dir = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT || n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ||
+                    n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP || n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
+                if (!dir) return@onPreviewKeyEvent false
+                val now = android.os.SystemClock.uptimeMillis()
+                if (n.repeatCount > 0 && now - lastMove[0] < 140) return@onPreviewKeyEvent true
+                lastMove[0] = now
+                false
+            }
+    ) {
         if (tv) {
-            CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides PivotSpec) {
+            CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides live.tufan.app.ui.components.PageGlide) {
                 Box(
                     Modifier.fillMaxSize().padding(start = RailCollapsed)
                         .focusProperties {

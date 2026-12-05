@@ -26,6 +26,7 @@ import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Folder
 import androidx.compose.material.icons.filled.Movie
 import androidx.compose.material.icons.filled.PlayArrow
@@ -42,6 +43,7 @@ import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.combinedClickable
@@ -96,10 +98,16 @@ fun FocusCard(
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (focused) 1.07f else 1f, androidx.compose.animation.core.tween(160), label = "scale")
     val tv = LocalIsTv.current
+    // read only in the draw phase (graphicsLayer) so the animation never recomposes the card
+    val scale = animateFloatAsState(if (focused) (if (tv) 1.1f else 1.05f) else 1f, androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "scale")
     val screen = LocalScreenKey.current
     val req = remember { FocusRequester() }
+    val row = LocalRowFocus.current
+    if (tv && row != null && focusKey != null) DisposableEffect(row, focusKey) {
+        row.live[focusKey] = req
+        onDispose { if (row.live[focusKey] === req) row.live.remove(focusKey) }
+    }
     if (tv) DisposableEffect(screen, focusKey) {
         val id = "$screen|$focusKey"
         if (focusKey != null) FocusMemory.live[id] = req
@@ -112,16 +120,16 @@ fun FocusCard(
         onFocus?.invoke(focused)
         if (focused && tv) {
             FocusMemory.current = req
-            if (focusKey != null) FocusMemory.last[screen] = focusKey
+            if (focusKey != null) { FocusMemory.last[screen] = focusKey; row?.last = focusKey }
         }
     }
     val pressAt = remember { LongArray(1) }
     val longDone = remember { BooleanArray(1) }
     Box(
         modifier
-            .scale(scale)
+            .graphicsLayer { scaleX = scale.value; scaleY = scale.value }
             .clip(shape)
-            .border(if (focused) 2.5.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
+            .border(if (focused) 3.dp else 0.dp, if (focused) Color.White else Color.Transparent, shape)
             .onPreviewKeyEvent { ev ->
                 if (onLongClick == null) return@onPreviewKeyEvent false
                 val code = ev.nativeKeyEvent.keyCode
@@ -179,15 +187,20 @@ fun SkeletonRow(title: String?, wide: Boolean = false) {
         androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse),
         label = "a",
     )
-    Column(Modifier.padding(vertical = 8.dp)) {
+    Column(Modifier.padding(vertical = if (tv) 4.dp else 8.dp)) {
         if (title != null) SectionTitle(title) else Spacer(Modifier.height(8.dp))
-        Row(Modifier.padding(horizontal = screenPad(), vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 12.dp)) {
+        Row(Modifier.padding(horizontal = screenPad(), vertical = if (tv) 14.dp else 8.dp), horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 12.dp)) {
             repeat(8) {
-                Box(
-                    Modifier.width(if (wide) (if (tv) 150.dp else 112.dp) else posterWidth())
-                        .aspectRatio(if (wide) 1f else 2f / 3f)
-                        .clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = a))
-                )
+                Column(Modifier.width(if (wide) (if (tv) 150.dp else 112.dp) else posterWidth())) {
+                    Box(
+                        Modifier.fillMaxWidth().aspectRatio(if (wide) 1f else 2f / 3f)
+                            .clip(RoundedCornerShape(if (wide) 20.dp else 10.dp)).background(Color.White.copy(alpha = a))
+                    )
+                    // same text lines as a real card so nothing jumps when the row fills in
+                    Spacer(Modifier.height(6.dp))
+                    Text("\u00A0", style = MaterialTheme.typography.titleSmall, modifier = Modifier.fillMaxWidth(0.8f).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = a * 0.7f)))
+                    Text("\u00A0", style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(top = 2.dp).fillMaxWidth(0.5f).clip(RoundedCornerShape(4.dp)).background(Color.White.copy(alpha = a * 0.5f)))
+                }
             }
         }
     }
@@ -260,8 +273,9 @@ fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifi
                     maxLines = 1,
                 )
             }
-            @Suppress("UNUSED_VARIABLE") val tick = Store.progressVersion.value
-            val progress = if (item.kind == Kind.MOVIE || item.kind == Kind.SERIES) Store.itemProgress(item) else 0f
+            val tick = Store.progressVersion.value
+            val progress = remember(item.key, tick, Store.history.size) { if (item.kind == Kind.MOVIE || item.kind == Kind.SERIES) Store.itemProgress(item) else 0f }
+            val isNew = remember(item.key) { Store.isNew(item.kind.name + ":" + Names.titleKey(item.title)) }
             if (progress >= 1f) {
                 Icon(
                     Icons.Filled.CheckCircle, "Watched", tint = Tc.green,
@@ -272,7 +286,7 @@ fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifi
                     progress = { progress }, color = Tc.accent, trackColor = Color.Black.copy(alpha = 0.5f),
                     modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
                 )
-            } else if (Store.isNew(item.kind.name + ":" + Names.titleKey(item.title))) {
+            } else if (isNew) {
                 Text(
                     "NEW", style = MaterialTheme.typography.labelSmall, color = Color.White,
                     modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).background(Tc.accent, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 2.dp),
@@ -429,13 +443,36 @@ fun screenPad(): Dp = if (LocalIsTv.current) 40.dp else 16.dp
 @Composable
 fun ItemRow(title: String, items: List<MediaItem>, onItem: (MediaItem) -> Unit, onMore: (() -> Unit)? = null, entry: Boolean = false) {
     if (items.isEmpty()) return
-    Column(Modifier.padding(vertical = 8.dp)) {
-        SectionTitle(title, action = if (onMore != null) "See all" else null, onAction = onMore)
-        LazyRow(
-            contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
-            horizontalArrangement = Arrangement.spacedBy(if (LocalIsTv.current) 18.dp else 12.dp),
+    val tv = LocalIsTv.current
+    Column(Modifier.padding(vertical = if (tv) 4.dp else 8.dp)) {
+        // on TV "See all" is a tile at the end of the row, so up/down never lands on a stray button
+        SectionTitle(title, action = if (onMore != null && !tv) "See all" else null, onAction = onMore)
+        TvRow(
+            firstKey = title + "/" + items.first().key,
+            contentPadding = PaddingValues(horizontal = screenPad(), vertical = if (tv) 14.dp else 8.dp),
+            spacing = if (tv) 18.dp else 12.dp,
         ) {
             itemsIndexed(items, key = { _, m -> m.key }) { i, m -> PosterCard(m, onClick = { onItem(m) }, focusKey = title + "/" + m.key, entry = entry && i == 0) }
+            if (tv && onMore != null) item(key = "__more") { EndTile("See all", Icons.AutoMirrored.Filled.ArrowForward, onMore, poster = true, focusKey = "$title/__more") }
+        }
+    }
+}
+
+/** "See all" / "All channels" / "Edit" tile at the end of a TV row. */
+@Composable
+fun EndTile(label: String, icon: androidx.compose.ui.graphics.vector.ImageVector, onClick: () -> Unit, poster: Boolean = false, wide: Boolean = false, focusKey: String? = null) {
+    val tv = LocalIsTv.current
+    val w = when { poster -> posterWidth(); wide -> if (tv) 260.dp else 220.dp; else -> if (tv) 150.dp else 112.dp }
+    Column(Modifier.width(w)) {
+        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(if (poster) 2f / 3f else if (wide) 16f / 9f else 1f), shape = RoundedCornerShape(if (poster) 10.dp else 20.dp), focusKey = focusKey) { f ->
+            Column(
+                Modifier.fillMaxSize().background(if (f) Color.White else Tc.surface2),
+                horizontalAlignment = Alignment.CenterHorizontally, verticalArrangement = Arrangement.Center,
+            ) {
+                Icon(icon, null, tint = if (f) Color.Black else Tc.text, modifier = Modifier.size(30.dp))
+                Spacer(Modifier.height(8.dp))
+                Text(label, color = if (f) Color.Black else Tc.text, style = MaterialTheme.typography.titleSmall)
+            }
         }
     }
 }

@@ -47,6 +47,8 @@ import live.tufan.app.ui.theme.Tc
 @Composable
 fun SectionScreen(series: Boolean) {
     val feeds = if (series) Catalog.seriesFeeds else Catalog.movieFeeds
+    val genNow = Nav.generation.value
+    LaunchedEffect(series, genNow) { Feeds.preload(feeds.map { it.key }) }
     val tv = LocalIsTv.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
         item { PhoneTopBar(if (series) "Series" else "Movies") }
