@@ -59,15 +59,40 @@ object Meta {
         lock.withLock { if (mem.containsKey(k)) return mem[k] }
         Store.metaCache().getString("meta:$k", null)?.let { s ->
             val m = runCatching { MetaInfo.from(JSONObject(s)) }.getOrNull()
-            lock.withLock { mem[k] = m }
-            return m
+            // older versions also saved "found, but no poster yet": look those up again
+            if (m?.poster != null) {
+                lock.withLock { mem[k] = m }
+                return m
+            }
         }
         val result = gate.withPermit {
-            runCatching { if (useTmdb) tmdb(clean, year, kind) ?: imdb(clean, year) else imdb(clean, year) }.getOrNull()
+            runCatching {
+                if (useTmdb) {
+                    val t = runCatching { tmdb(clean, year, kind) }.getOrNull()
+                    when {
+                        t == null -> imdb(clean, year)
+                        // TMDB knows the title but has no poster yet (common for new releases): ask IMDb for one
+                        t.poster == null -> imdb(clean, year)?.let { i -> t.copy(poster = i.poster, imdbId = i.imdbId) } ?: t
+                        else -> t
+                    }
+                } else imdb(clean, year)
+            }.getOrNull()
         }
         lock.withLock { mem[k] = result }
-        if (result != null) Store.metaCache().edit().putString("meta:$k", result.toJson().toString()).apply()
+        // only results with a poster are kept for good; "nothing yet" is retried next time the app starts
+        if (result?.poster != null) Store.metaCache().edit().putString("meta:$k", result.toJson().toString()).apply()
         return result
+    }
+
+    /** IMDb id ("tt1234567") for a title, used to find subtitles. */
+    suspend fun imdbId(title: String, year: String?): String? {
+        val clean = Names.cleanTitle(title)
+        if (clean.length < 2) return null
+        val k = "imdbid:" + Names.mergeKey(clean, year)
+        Store.metaCache().getString(k, null)?.let { return it }
+        val id = runCatching { imdb(clean, year)?.imdbId }.getOrNull()?.takeIf { it.startsWith("tt") }
+        if (id != null) Store.metaCache().edit().putString(k, id).apply()
+        return id
     }
 
     private fun imdbImg(u: String?): String? {
@@ -93,6 +118,8 @@ object Meta {
             if (year != null && cy == year) score += 5
             if (year != null && kotlin.math.abs((cy.toIntOrNull() ?: 0) - (year.toIntOrNull() ?: 0)) == 1) score += 2
             if (Names.mergeKey(c.optString("l"), null) == Names.mergeKey(title, null)) score += 3
+            // no year from the site: of same-named titles, the newest is the likely one (new releases)
+            if (year == null && (cy.toIntOrNull() ?: 0) >= java.util.Calendar.getInstance().get(java.util.Calendar.YEAR) - 1) score += 1
             if (score > bestScore) { bestScore = score; best = c }
         }
         val b = best ?: return null
@@ -109,10 +136,10 @@ object Meta {
         val type = if (kind == Kind.SERIES) "tv" else "movie"
         val yp = if (year != null) (if (type == "tv") "&first_air_date_year=$year" else "&year=$year") else ""
         val o = Http.json("https://api.themoviedb.org/3/search/$type?api_key=$key&query=${Urls.encode(title)}$yp")
-        var r = o.optJSONArray("results")?.optJSONObject(0)
+        var r = pickTmdb(o.optJSONArray("results"), title, year)
         if (r == null && year != null) {
-            r = Http.json("https://api.themoviedb.org/3/search/$type?api_key=$key&query=${Urls.encode(title)}")
-                .optJSONArray("results")?.optJSONObject(0)
+            r = pickTmdb(Http.json("https://api.themoviedb.org/3/search/$type?api_key=$key&query=${Urls.encode(title)}")
+                .optJSONArray("results"), title, null)
         }
         if (r == null) return null
         val g = r.optJSONArray("genre_ids")
@@ -126,5 +153,29 @@ object Meta {
             year = date.take(4).takeIf { it.length == 4 },
             genres = genres,
         )
+    }
+
+    /** Best of the first few TMDB results: same name, right year, has a poster, most popular. */
+    private fun pickTmdb(arr: org.json.JSONArray?, title: String, year: String?): JSONObject? {
+        if (arr == null || arr.length() == 0) return null
+        val want = Names.mergeKey(title, null)
+        var best: JSONObject? = null
+        var bestScore = Double.NEGATIVE_INFINITY
+        for (i in 0 until minOf(arr.length(), 8)) {
+            val c = arr.optJSONObject(i) ?: continue
+            val name = c.optString("title").ifBlank { c.optString("name") }
+            val cy = c.optString("release_date").ifBlank { c.optString("first_air_date") }.take(4).toIntOrNull()
+            var score = 0.0
+            if (Names.mergeKey(name, null) == want) score += 6
+            if (c.optString("poster_path").startsWith("/")) score += 3
+            if (year != null && cy != null) {
+                val y = year.toIntOrNull() ?: 0
+                if (cy == y) score += 8 else if (kotlin.math.abs(cy - y) == 1) score += 3
+            }
+            score += kotlin.math.ln(1.0 + c.optDouble("popularity", 0.0)) // tie-break: the well-known one
+            score -= i * 0.5                                                // and TMDB's own ranking
+            if (score > bestScore) { bestScore = score; best = c }
+        }
+        return best
     }
 }

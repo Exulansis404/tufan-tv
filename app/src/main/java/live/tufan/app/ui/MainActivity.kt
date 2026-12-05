@@ -194,27 +194,9 @@ private fun Root() {
     val screen = Nav.screenKey()
     // Put focus on the right tile when a screen opens from the content (TV).
     androidx.compose.runtime.LaunchedEffect(screen) {
-        if (!tv || !FocusMemory.wantContent) return@LaunchedEffect
+        if (!tv || !FocusMemory.wantContent) { FocusMemory.restoring.value = false; return@LaunchedEffect }
         FocusMemory.wantContent = false
-        val hasMemory = FocusMemory.last[screen] != null
-        var settled = 0
-        for (i in 0 until 250) {
-            kotlinx.coroutines.delay(if (i == 0) 60 else 100)
-            val remembered = FocusMemory.usable(FocusMemory.last[screen]?.let { FocusMemory.live["$screen|$it"] })
-            val t = remembered ?: if (!hasMemory || i > 8) FocusMemory.usable(FocusMemory.entry) else null
-            if (t != null) {
-                val r = runCatching { t.requestFocus() }
-                // a request can be dropped if the target isn't laid out yet: check it really landed
-                kotlinx.coroutines.delay(80)
-                if (i % 10 == 0 || FocusMemory.contentHasFocus) android.util.Log.d("TufanFocus", "try $i on $screen entry=${t === FocusMemory.entry} ok=${r.isSuccess} ${r.exceptionOrNull()?.message ?: ""} landed=${FocusMemory.contentHasFocus}")
-                if (FocusMemory.contentHasFocus) return@LaunchedEffect
-            }
-            // once content is in (or the servers turned out to be offline), give the screen a few seconds, then use the menu
-            if (Startup.contentReady.value || Catalog.allOffline) settled++
-            if (settled > 40) break
-        }
-        android.util.Log.d("TufanFocus", "fallback to menu on $screen")
-        FocusMemory.usable(FocusMemory.rail)?.let { r -> runCatching { r.requestFocus() } }
+        try { placeFocus(screen) } finally { FocusMemory.restoring.value = false }
     }
     val lastMove = remember { longArrayOf(0L) }
     val rootFocus = remember { booleanArrayOf(false) }
@@ -272,6 +254,30 @@ private fun Root() {
     }
 }
 
+/** Puts focus on the remembered tile of [screen] (or its first element), waiting for it to load. */
+private suspend fun placeFocus(screen: String) {
+
+    val hasMemory = FocusMemory.last[screen] != null
+    var settled = 0
+    for (i in 0 until 250) {
+        kotlinx.coroutines.delay(if (i == 0) 16 else 100)
+        val remembered = FocusMemory.usable(FocusMemory.last[screen]?.let { FocusMemory.live["$screen|$it"] })
+        val t = remembered ?: if (!hasMemory || i > 8) FocusMemory.usable(FocusMemory.entry) else null
+        if (t != null) {
+            val r = runCatching { t.requestFocus() }
+            // a request can be dropped if the target isn't laid out yet: check it really landed
+            kotlinx.coroutines.delay(80)
+            if (i % 10 == 0 || FocusMemory.contentHasFocus) android.util.Log.d("TufanFocus", "try $i on $screen entry=${t === FocusMemory.entry} ok=${r.isSuccess} ${r.exceptionOrNull()?.message ?: ""} landed=${FocusMemory.contentHasFocus}")
+            if (FocusMemory.contentHasFocus) return
+        }
+        // once content is in (or the servers turned out to be offline), give the screen a few seconds, then use the menu
+        if (Startup.contentReady.value || Catalog.allOffline) settled++
+        if (settled > 40) break
+    }
+    android.util.Log.d("TufanFocus", "fallback to menu on $screen")
+    FocusMemory.usable(FocusMemory.rail)?.let { r -> runCatching { r.requestFocus() } }
+}
+
 private val RailCollapsed = 76.dp
 
 @Composable
@@ -308,7 +314,8 @@ private fun Content(tab: Tab, holder: androidx.compose.runtime.saveable.Saveable
 @OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun TvRail(selected: Tab) {
-    var expanded by remember { mutableStateOf(false) }
+    var railFocused by remember { mutableStateOf(false) }
+    val expanded = railFocused && !FocusMemory.restoring.value
     val width by animateDpAsState(if (expanded) 210.dp else RailCollapsed, androidx.compose.animation.core.tween(180), label = "rail")
     val scrim by androidx.compose.animation.core.animateFloatAsState(if (expanded) 1f else 0f, androidx.compose.animation.core.tween(180), label = "scrim")
     Box(Modifier.fillMaxHeight()) {
@@ -319,7 +326,7 @@ private fun TvRail(selected: Tab) {
         Column(
             Modifier.width(width).fillMaxHeight()
                 .background(if (expanded) Color(0xFA101016) else Color(0xFF0E0E14))
-                .onFocusChanged { expanded = it.hasFocus }
+                .onFocusChanged { railFocused = it.hasFocus }
                 .focusProperties { enter = { FocusMemory.usable(FocusMemory.rail) ?: androidx.compose.ui.focus.FocusRequester.Default } }
                 .focusGroup()
                 .padding(vertical = 24.dp, horizontal = 12.dp),

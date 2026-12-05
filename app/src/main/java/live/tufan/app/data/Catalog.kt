@@ -175,6 +175,9 @@ object Catalog {
             val maxLen = results.maxOfOrNull { it.size } ?: 0
             for (i in 0 until maxLen) for (r in results) {
                 val it2 = normalize(r.getOrNull(i) ?: continue)
+                // a site's "TV series" section sometimes lists movies (and vice versa): keep each row to its own type
+                if (def.kind == Kind.SERIES && it2.kind == Kind.MOVIE) continue
+                if (def.kind == Kind.MOVIE && it2.kind == Kind.SERIES) continue
                 remember(it2)
                 if (seen.add(it2)) {
                     Store.seen(it2.kind.name + ":" + Names.titleKey(it2.title))
@@ -339,5 +342,27 @@ object Catalog {
         if (p.resolveRef == null) return p
         val s = source(p.sourceId) ?: return p
         return s.resolve(p)
+    }
+}
+
+/**
+ * Servers that recently failed to play. They're tried last for the next half hour, so a dead
+ * server isn't picked first again and again.
+ */
+object ServerHealth {
+    private val deadUntil = java.util.concurrent.ConcurrentHashMap<String, Long>()
+    private fun key(urlOrSource: String) =
+        if (urlOrSource.startsWith("http")) live.tufan.app.net.Urls.origin(urlOrSource) else "src:$urlOrSource"
+
+    fun markDead(urlOrSource: String?) {
+        if (urlOrSource.isNullOrBlank()) return
+        deadUntil[key(urlOrSource)] = System.currentTimeMillis() + 30 * 60_000
+    }
+    fun markAlive(urlOrSource: String?) { if (!urlOrSource.isNullOrBlank()) deadUntil.remove(key(urlOrSource)) }
+    fun isDead(urlOrSource: String?): Boolean {
+        if (urlOrSource.isNullOrBlank()) return false
+        val t = deadUntil[key(urlOrSource)] ?: return false
+        if (t < System.currentTimeMillis()) { deadUntil.remove(key(urlOrSource)); return false }
+        return true
     }
 }

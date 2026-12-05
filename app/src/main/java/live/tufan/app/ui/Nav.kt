@@ -45,8 +45,12 @@ object Nav {
     val tab = mutableStateOf(Tab.Home)
     val stack = mutableStateListOf<Dest>()
 
-    fun push(d: Dest) { stack.add(d); FocusMemory.wantContent = true }
-    fun pop(): Boolean = if (stack.isNotEmpty()) { stack.removeAt(stack.size - 1); FocusMemory.wantContent = true; true } else false
+    fun push(d: Dest) { FocusMemory.restoring.value = true; stack.add(d); FocusMemory.wantContent = true }
+    fun pop(): Boolean = if (stack.isNotEmpty()) {
+        // focus briefly has nowhere to go while the page closes; don't let the side menu pop open meanwhile
+        FocusMemory.restoring.value = true
+        stack.removeAt(stack.size - 1); FocusMemory.wantContent = true; true
+    } else false
 
     /** Key of the screen on show (used to remember focus per screen). */
     fun screenKey(): String = stack.lastOrNull()?.toString() ?: tab.value.name
@@ -68,7 +72,12 @@ object Nav {
         }
     }
 
-    fun playItem(ctx: Context, item: MediaItem, queue: List<Playable>, index: Int = 0, episodeLabels: List<String>? = null) {
+    fun playItem(
+        ctx: Context, item: MediaItem, queue: List<Playable>, index: Int = 0, episodeLabels: List<String>? = null,
+        servers: List<live.tufan.app.player.ServerOpt> = emptyList(),
+        seriesAlts: List<MediaItem> = emptyList(),
+        episodeNums: List<Pair<Int?, Int?>>? = null,
+    ) {
         if (queue.isEmpty()) { Toast.makeText(ctx, "Nothing to play here", Toast.LENGTH_SHORT).show(); return }
         val target = live.tufan.app.data.CastLink.target.value
         if (target != null) {
@@ -79,7 +88,10 @@ object Nav {
             }
             return
         }
-        PlayerActivity.start(ctx, PlayRequest(item = item, queue = queue, index = index, labels = episodeLabels))
+        PlayerActivity.start(ctx, PlayRequest(
+            item = item, queue = queue, index = index, labels = episodeLabels,
+            servers = servers, seriesAlts = seriesAlts, episodeNums = episodeNums,
+        ))
     }
 
     fun playChannel(ctx: Context, ch: Channel, all: List<Channel>) {
@@ -133,6 +145,8 @@ object FocusMemory {
     var entryAttached = 0
     /** set when a screen opened from the content (push / back / app start) should take focus */
     var wantContent = true
+    /** true while focus is being put back after opening/closing a page (the side menu must not open then) */
+    val restoring = androidx.compose.runtime.mutableStateOf(false)
     /** true while focus is somewhere inside the content area (not the side menu) */
     var contentHasFocus = false
 

@@ -39,6 +39,7 @@ import androidx.compose.material.icons.filled.AspectRatio
 import androidx.compose.material.icons.filled.Audiotrack
 import androidx.compose.material.icons.filled.Bedtime
 import androidx.compose.material.icons.filled.Cast
+import androidx.compose.material.icons.filled.Dns
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material.icons.filled.StarBorder
 import androidx.compose.material.icons.filled.Forward10
@@ -91,6 +92,10 @@ import live.tufan.app.data.CastDevice
 import live.tufan.app.data.CastLink
 import live.tufan.app.data.Channel
 import live.tufan.app.data.Store
+import live.tufan.app.data.ServerHealth
+import live.tufan.app.ui.screens.serverName
+import live.tufan.app.util.Names
+import live.tufan.app.model.Kind
 import live.tufan.app.model.MediaItem
 import live.tufan.app.model.Playable
 import live.tufan.app.net.Http
@@ -110,9 +115,18 @@ data class PlayRequest(
     val labels: List<String>? = null,
     val channels: List<Channel>? = null,
     val channelIndex: Int = 0,
+    /** Movies: every server for the title, best first (queue[0] is servers[0]). Used to fall back automatically. */
+    val servers: List<ServerOpt> = emptyList(),
+    /** Series: the same show on other servers, to find the same episode there if this one won't play. */
+    val seriesAlts: List<MediaItem> = emptyList(),
+    /** Series: (season, episode) numbers for each queue entry. */
+    val episodeNums: List<Pair<Int?, Int?>>? = null,
 )
 
-enum class Panel { NONE, AUDIO, SUBS, SPEED, FIT, CHANNELS, EPISODES, SLEEP, CAST }
+/** One server offering a title: either a ready stream, or another site's page to open first. */
+data class ServerOpt(val name: String, val playable: Playable?, val alt: MediaItem?)
+
+enum class Panel { NONE, AUDIO, SUBS, SUBSEARCH, SERVERS, SPEED, FIT, CHANNELS, EPISODES, SLEEP, CAST }
 
 class PlayerActivity : ComponentActivity(), EngineListener {
 
@@ -160,6 +174,24 @@ class PlayerActivity : ComponentActivity(), EngineListener {
     private var prefsApplied = false
 
     private var current: Playable? = null
+
+    // server fallback
+    private var serverIdx = 0
+    private var altIdx = 0                      // next entry of req.seriesAlts to try for this episode
+    private val serverLabel = mutableStateOf<String?>(null)
+    private var startedOk = false               // the current stream has actually played
+    private var stallSince = 0L
+    private var switchJob: Job? = null
+    private var lastStartMs = 0L
+    private var softWarned = false
+
+    // online subtitles
+    private val subResults = mutableStateOf<List<OnlineSubs.Result>?>(null)
+    private val subStatus = mutableStateOf<String?>(null)
+    private var extSub: java.io.File? = null
+    private var extLang = ""
+    private val subOffset = mutableStateOf(0L)
+    private var pendingSubSelect = false
     private var usingVlc = false
     private var triedVlcForThis = false
     private var streamIndex = 0
@@ -235,6 +267,8 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         error.value = null
         buffering.value = true
         current = p
+        lastStartMs = startMs
+        stallSince = 0L
         live.value = p.live
         val e = if (engine == null || (engine is VlcEngine) != usingVlc) newEngine(usingVlc) else engine!!
         e.load(p, startMs)
@@ -252,9 +286,10 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                 val cached = prefetched[p.resolveRef ?: p.url]?.takeIf { android.os.SystemClock.uptimeMillis() - it.first < 60_000 }?.second
                 val resolved = cached?.copy(title = p.title, live = p.live || cached.live) ?: Catalog.resolve(p)
                 if (resolved.url.isBlank()) throw IllegalStateException("No stream found")
+                val ready = if (!resolved.live && req.channels == null) withSavedSub(resolved, p) else resolved
                 triedVlcForThis = false
-                usingVlc = Store.engine.value == "vlc" || (usingVlc && Store.engine.value != "exo" && current?.url == resolved.url)
-                startPlayable(resolved, startMs)
+                usingVlc = Store.engine.value == "vlc" || (usingVlc && Store.engine.value != "exo" && current?.url == ready.url)
+                startPlayable(ready, startMs)
             } catch (e: Exception) {
                 onFail(e.message ?: "Couldn't load the stream")
             }
@@ -268,9 +303,13 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         subtitle.value = req.labels?.getOrNull(i) ?: if (req.queue.size > 1) p.title.substringAfter(" · ", "") .ifBlank { null } else p.label
         channelLogo.value = null
         introDismissed.value = false; nextDismissed.value = false; prefsApplied = false
+        startedOk = false; stallSince = 0L; altIdx = 0; softWarned = false
+        extSub = null; extLang = ""; subOffset.value = 0L; subResults.value = null; subStatus.value = null
+        serverIdx = 0
+        serverLabel.value = req.servers.getOrNull(serverIdx)?.name ?: p.sourceId?.let { serverName(it) }
         val start = if (resume) Store.resumePosition(p.progressKey).let { if (it > 30_000) it else 0L } else 0L
         if (start > 0) flash("Resuming from ${fmt(start)}")
-        resolveAndPlay(p, start) { msg -> error.value = msg; buffering.value = false }
+        resolveAndPlay(p, start) { msg -> failover(msg, hard = true) }
     }
 
     private fun playChannel(i: Int) {
@@ -347,6 +386,15 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         buffering.value = e.isBuffering
         dur.value = e.duration
         if (e.isPlaying) error.value = null
+        if (e.isPlaying && !e.isBuffering && !startedOk) {
+            startedOk = true; stallSince = 0L
+            ServerHealth.markAlive(current?.url)
+        }
+        if (pendingSubSelect) {
+            val tracks = e.subtitleTracks()
+            val t = tracks.firstOrNull { it.label.contains("os_") } ?: tracks.lastOrNull()
+            if (t != null) { pendingSubSelect = false; e.selectSubtitle(t.id) }
+        }
         if (!prefsApplied) applyTitlePrefs(e)
     }
 
@@ -378,7 +426,8 @@ class PlayerActivity : ComponentActivity(), EngineListener {
     override fun onError(message: String, codecProblem: Boolean) {
         val p = current ?: return
         val auto = Store.engine.value == "auto"
-        if (!usingVlc && auto && !triedVlcForThis && (codecProblem || !p.live)) {
+        // a codec the built-in player can't handle: VLC first. Anything else (dead/slow server): next server first.
+        if (!usingVlc && auto && !triedVlcForThis && codecProblem) {
             // Let VLC have a go: it decodes almost everything in software.
             triedVlcForThis = true
             val at = engine?.position ?: 0L
@@ -393,8 +442,208 @@ class PlayerActivity : ComponentActivity(), EngineListener {
             nextStreamOrFail(chs[channelIndex.value])
             return
         }
-        error.value = message
-        buffering.value = false
+        failover(message, hard = true)
+    }
+
+    // ------------------------------------------------------------ server fallback
+
+    private fun currentName(): String = serverLabel.value ?: "This server"
+
+    private fun episodeNums(): Pair<Int?, Int?>? = req.episodeNums?.getOrNull(queueIndex.value)
+
+    private fun hasMoreServers(): Boolean =
+        serverIdx + 1 < req.servers.size || (episodeNums() != null && altIdx < req.seriesAlts.size)
+
+    /** The next server to try for what's playing: (name, stream), or null when there's none left. */
+    private suspend fun nextCandidate(): Pair<String, Playable>? {
+        while (serverIdx + 1 < req.servers.size) {
+            serverIdx++
+            val s = req.servers[serverIdx]
+            val p = s.playable ?: s.alt?.let { a ->
+                kotlinx.coroutines.withTimeoutOrNull(9000) { runCatching { Catalog.detail(a).versions.firstOrNull() }.getOrNull() }
+            }
+            if (p != null) return s.name to p
+        }
+        val nums = episodeNums() ?: return null
+        while (altIdx < req.seriesAlts.size) {
+            val alt = req.seriesAlts[altIdx++]
+            val p = findEpisode(alt, nums) ?: continue
+            return serverName(alt.sourceId) to p
+        }
+        return null
+    }
+
+    /** The same season/episode on another server's copy of the show. */
+    private suspend fun findEpisode(alt: MediaItem, nums: Pair<Int?, Int?>): Playable? {
+        val (sn, en) = nums
+        if (en == null) return null
+        val d = kotlinx.coroutines.withTimeoutOrNull(9000) { runCatching { Catalog.detail(alt) }.getOrNull() } ?: return null
+        val seasons = d.seasons
+        val season = when {
+            sn != null -> seasons.firstOrNull { Names.seasonNumber(it.name) == sn }
+                ?: if (seasons.size == 1 && sn == 1) seasons.first() else null
+            else -> seasons.firstOrNull()
+        } ?: return null
+        val ep = season.episodes.firstOrNull { (it.number ?: Names.episodeNumber(it.title)) == en }
+            ?: season.episodes.getOrNull(en - 1)?.takeIf { it.number == null && Names.episodeNumber(it.title) == null }
+        return ep?.playable
+    }
+
+    /**
+     * The stream failed ([hard]) or has been stuck loading: move to the next server, keeping the position.
+     * With nothing left to try, a hard failure gets VLC as a last resort, then an error; a stall just keeps waiting.
+     */
+    private fun failover(message: String, hard: Boolean) {
+        if (req.channels != null) return
+        if (switchJob?.isActive == true) return
+        val at = if (startedOk) engine?.position ?: lastStartMs else lastStartMs
+        val failedName = currentName()
+        switchJob = lifecycleScope.launch {
+            ServerHealth.markDead(current?.url ?: req.servers.getOrNull(serverIdx)?.alt?.sourceId)
+            if (hasMoreServers()) flash("$failedName isn't responding, looking for another server…")
+            val next = nextCandidate()
+            if (next == null) {
+                if (!hard) {
+                    if (!softWarned) { softWarned = true; flash("This server is slow. Still trying…") }
+                    return@launch
+                }
+                val p = current
+                if (p != null && !usingVlc && Store.engine.value == "auto" && !triedVlcForThis) {
+                    triedVlcForThis = true
+                    flash("Trying the VLC engine…")
+                    newEngine(true)
+                    startPlayable(p, at)
+                    return@launch
+                }
+                val many = req.servers.size > 1 || req.seriesAlts.isNotEmpty()
+                error.value = if (many) "None of the servers for this are responding right now. Try again in a little while." else message
+                buffering.value = false
+                return@launch
+            }
+            val (name, p) = next
+            flash("Trying $name…")
+            serverLabel.value = name
+            startedOk = false; stallSince = 0L; softWarned = false; triedVlcForThis = false
+            usingVlc = Store.engine.value == "vlc"
+            val queued = req.queue.getOrNull(queueIndex.value)
+            resolveAndPlay(p.copy(title = queued?.title ?: p.title), at) { m -> failover(m, hard = true) }
+        }
+    }
+
+    /** User picked a server in the player's Servers list. */
+    private fun switchServer(index: Int) {
+        val at = engine?.position ?: lastStartMs
+        switchJob?.cancel()
+        switchJob = lifecycleScope.launch {
+            val nums = episodeNums()
+            val (name, p) = if (nums != null) {
+                val alt = req.seriesAlts.getOrNull(index) ?: return@launch
+                flash("Loading ${serverName(alt.sourceId)}…")
+                val ep = findEpisode(alt, nums) ?: run { flash("This episode isn't on that server"); return@launch }
+                serverName(alt.sourceId) to ep
+            } else {
+                val s = req.servers.getOrNull(index) ?: return@launch
+                serverIdx = index
+                flash("Loading ${s.name}…")
+                val pl = s.playable ?: s.alt?.let { a -> kotlinx.coroutines.withTimeoutOrNull(9000) { runCatching { Catalog.detail(a).versions.firstOrNull() }.getOrNull() } }
+                    ?: run { flash("That server didn't answer"); return@launch }
+                s.name to pl
+            }
+            serverLabel.value = name
+            startedOk = false; stallSince = 0L; triedVlcForThis = false
+            val queued = req.queue.getOrNull(queueIndex.value)
+            resolveAndPlay(p.copy(title = queued?.title ?: p.title), at) { m -> failover(m, hard = true) }
+        }
+    }
+
+    /** Watches for a stream stuck loading: ~10 s before it first plays, ~15 s once it has played. */
+    private fun watchdog() {
+        if (error.value != null || switchJob?.isActive == true) { stallSince = 0L; return }
+        val e = engine
+        val busy = loadJob?.isActive == true || (e != null && e.isBuffering)
+        if (!busy) { stallSince = 0L; return }
+        val now = android.os.SystemClock.uptimeMillis()
+        if (stallSince == 0L) { stallSince = now; return }
+        val limit = if (startedOk) 15_000L else 10_000L
+        if (now - stallSince < limit) return
+        stallSince = 0L
+        val chs = req.channels
+        if (chs != null) {
+            val ch = chs.getOrNull(channelIndex.value) ?: return
+            if (streamIndex + 1 < ch.streams.size) nextStreamOrFail(ch)
+        } else failover("Stuck loading", hard = false)
+    }
+
+    // ------------------------------------------------------------ online subtitles
+
+    private fun subKey(): String? = req.queue.getOrNull(queueIndex.value)?.progressKey
+
+    /** Adds the subtitle downloaded earlier for this title/episode, if any. */
+    private fun withSavedSub(resolved: Playable, queued: Playable): Playable {
+        val saved = OnlineSubs.saved(queued.progressKey) ?: return resolved
+        val original = java.io.File(saved.file.parentFile, saved.file.nameWithoutExtension.substringBefore("_t") + ".srt")
+        extSub = if (original.exists()) original else saved.file
+        extLang = saved.lang; subOffset.value = saved.offsetMs
+        pendingSubSelect = true
+        return resolved.copy(subtitles = resolved.subtitles.filterNot { it.contains("/subs/os_") } + android.net.Uri.fromFile(saved.file).toString())
+    }
+
+    private fun searchSubs() {
+        val item = req.item
+        subResults.value = null
+        subStatus.value = "Searching…"
+        panel.value = Panel.SUBSEARCH
+        lifecycleScope.launch {
+            try {
+                val nums = episodeNums()
+                val series = nums != null || item?.kind == Kind.SERIES
+                val list = OnlineSubs.search(item?.title ?: title.value, item?.year, series, nums?.first ?: 1, nums?.second)
+                subResults.value = list
+                subStatus.value = if (list.isEmpty()) "No subtitles found for this one" else null
+            } catch (e: Exception) {
+                subStatus.value = "Couldn't reach the subtitle service"
+            }
+        }
+    }
+
+    private fun useOnlineSub(r: OnlineSubs.Result) {
+        flash("Downloading ${r.langName} subtitles…")
+        lifecycleScope.launch {
+            try {
+                val f = OnlineSubs.download(this@PlayerActivity, r)
+                extSub = f; extLang = r.langName; subOffset.value = 0L
+                subKey()?.let { OnlineSubs.save(it, f, 0L, r.langName) }
+                req.item?.let { Store.updateTitlePrefs(it) { tp -> tp.copy(subtitlesOff = false, subtitle = null) } }
+                reloadWithSub(f)
+                flash("${r.langName} subtitles on")
+            } catch (e: Exception) {
+                flash(e.message ?: "Couldn't download the subtitle")
+            }
+        }
+    }
+
+    private fun nudgeSub(deltaMs: Long) {
+        val src = extSub ?: return
+        val off = subOffset.value + deltaMs
+        subOffset.value = off
+        lifecycleScope.launch {
+            val f = OnlineSubs.shifted(src, off)
+            subKey()?.let { OnlineSubs.save(it, f, off, extLang) }
+            reloadWithSub(f)
+            flash("Subtitles " + when {
+                off == 0L -> "back to original timing"
+                off > 0 -> "${off / 1000.0} s later"
+                else -> "${-off / 1000.0} s earlier"
+            })
+        }
+    }
+
+    private fun reloadWithSub(f: java.io.File) {
+        val cur = current ?: return
+        val at = engine?.position ?: 0L
+        val p = cur.copy(subtitles = cur.subtitles.filterNot { it.contains("/subs/os_") } + android.net.Uri.fromFile(f).toString())
+        pendingSubSelect = true
+        startPlayable(p, at)
     }
 
     // ------------------------------------------------------------ helpers
@@ -404,6 +653,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
             var n = 0
             while (isActive) {
                 delay(500)
+                watchdog()
                 val e = engine ?: continue
                 if (seekPreview.value == null) pos.value = e.position
                 dur.value = e.duration
@@ -681,7 +931,8 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                 }
                 if (live.value) Text("● LIVE", color = Tc.accent, style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.width(14.dp))
-                Text(engineName.value, color = Tc.faint, style = MaterialTheme.typography.labelSmall)
+                Text(listOfNotNull(serverLabel.value.takeIf { req.channels == null }, engineName.value).joinToString(" · "),
+                    color = Tc.faint, style = MaterialTheme.typography.labelSmall)
             }
             // bottom
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 28.dp, vertical = 20.dp)) {
@@ -712,6 +963,8 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                     Spacer(Modifier.weight(1f))
                     if (isLive) CtlButton(Icons.Filled.List, "Channels") { panel.value = Panel.CHANNELS }
                     else if (req.queue.size > 1) CtlButton(Icons.Filled.List, "Episodes") { panel.value = Panel.EPISODES }
+                    if (!isLive && (req.servers.size > 1 || (req.episodeNums != null && req.seriesAlts.isNotEmpty())))
+                        CtlButton(Icons.Filled.Dns, "Servers") { panel.value = Panel.SERVERS }
                     CtlButton(Icons.Filled.Audiotrack, "Audio") { panel.value = Panel.AUDIO }
                     CtlButton(Icons.Filled.Subtitles, "Subtitles") { panel.value = Panel.SUBS }
                     if (!isLive) CtlButton(Icons.Filled.Speed, "Speed") { panel.value = Panel.SPEED }
@@ -864,7 +1117,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
 
     @Composable
     private fun SidePanel(p: Panel, modifier: Modifier) {
-        data class Opt(val label: String, val selected: Boolean, val action: () -> Unit)
+        data class Opt(val label: String, val selected: Boolean, val keepOpen: Boolean = false, val action: () -> Unit)
         val e = engine
         val (heading, opts) = when (p) {
             Panel.AUDIO -> "Audio" to (e?.audioTracks().orEmpty().map { t -> Opt(t.label, t.selected) {
@@ -874,10 +1127,23 @@ class PlayerActivity : ComponentActivity(), EngineListener {
             Panel.SUBS -> "Subtitles" to (listOf(Opt("Off", e?.subtitleTracks()?.none { it.selected } ?: true) {
                 e?.selectSubtitle(null)
                 req.item?.let { Store.updateTitlePrefs(it) { tp -> tp.copy(subtitlesOff = true, subtitle = null) } }
-            }) + e?.subtitleTracks().orEmpty().map { t -> Opt(t.label, t.selected) {
-                e?.selectSubtitle(t.id)
-                req.item?.let { Store.updateTitlePrefs(it) { tp -> tp.copy(subtitlesOff = false, subtitle = langOf(t.label)) } }
-            } })
+            }) + e?.subtitleTracks().orEmpty().map { t ->
+                val online = t.label.contains("os_")
+                Opt(if (online) "$extLang (downloaded)" else t.label, t.selected) {
+                    e?.selectSubtitle(t.id)
+                    if (!online) req.item?.let { Store.updateTitlePrefs(it) { tp -> tp.copy(subtitlesOff = false, subtitle = langOf(t.label)) } }
+                }
+            } + (if (req.channels == null) listOf(Opt("🔍  Search online…", false, keepOpen = true) { searchSubs() }) else emptyList()) +
+                (if (extSub != null) listOf(
+                    Opt("⏪  Show subtitles earlier (−0.5 s)", false, keepOpen = true) { nudgeSub(-500) },
+                    Opt("⏩  Show subtitles later (+0.5 s)", false, keepOpen = true) { nudgeSub(500) },
+                ) else emptyList()))
+            Panel.SUBSEARCH -> "Online subtitles" to (subStatus.value?.let { st -> listOf(Opt(st, false, keepOpen = true) {}) }
+                ?: subResults.value.orEmpty().map { r -> Opt(r.display, false) { useOnlineSub(r) } })
+            Panel.SERVERS -> "Servers" to (if (req.episodeNums != null)
+                listOf(Opt("${serverLabel.value ?: "Current server"} (playing)", true) {}) +
+                    req.seriesAlts.mapIndexed { i, a -> Opt(serverName(a.sourceId), false) { switchServer(i) } }
+            else req.servers.mapIndexed { i, sv -> Opt(sv.name, i == serverIdx) { if (i != serverIdx) switchServer(i) } })
             Panel.SPEED -> "Speed" to listOf(0.75f, 1f, 1.25f, 1.5f, 2f).map { s -> Opt(if (s == 1f) "Normal" else "${s}x", speed.value == s) { speed.value = s; e?.setSpeed(s) } }
             Panel.FIT -> "Picture" to Fit.entries.map { f -> Opt(f.label, fit.value == f) { fit.value = f; e?.setFit(f) } }
             Panel.CHANNELS -> "Channels" to (req.channels.orEmpty().mapIndexed { i, c -> Opt(c.name, i == channelIndex.value) { playChannel(i) } })
@@ -895,7 +1161,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         }
         val first = remember(p) { FocusRequester() }
         val state = rememberLazyListState(initialFirstVisibleItemIndex = opts.indexOfFirst { it.selected }.coerceAtLeast(0))
-        LaunchedEffect(p) { delay(100); runCatching { first.requestFocus() } }
+        LaunchedEffect(p, opts.firstOrNull()?.label) { delay(100); runCatching { first.requestFocus() } }
         Column(
             modifier.fillMaxHeight().width(if (tv) 360.dp else 300.dp).background(Color(0xF2101016)).padding(vertical = 24.dp)
         ) {
@@ -910,9 +1176,10 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                         focusMod.fillMaxWidth().clip(RoundedCornerShape(10.dp))
                             .background(if (focused) Color.White else Color.Transparent)
                             .clickable(interactionSource = interaction, indication = null) {
+                                val before = panel.value
                                 o.action()
-                                if (p != Panel.CHANNELS && p != Panel.EPISODES) panel.value = Panel.NONE
-                                else panel.value = Panel.NONE
+                                // "keep open" rows (search, timing) leave the panel up; a row that opened another panel wins
+                                if (!o.keepOpen && panel.value == before) panel.value = Panel.NONE
                                 showControls()
                             }
                             .padding(horizontal = 14.dp, vertical = 12.dp),

@@ -132,6 +132,7 @@ fun DetailScreen(rawItem: MediaItem) {
     }
     if (!tv) LaunchedEffect(Unit) { live.tufan.app.data.CastLink.discover() }
     var speeds by remember(item.key) { mutableStateOf<Map<String, Long>>(emptyMap()) }
+    var deadUrls by remember(item.key) { mutableStateOf<Set<String>>(emptySet()) }
 
     val d = detail
     val description = d?.description ?: meta?.overview
@@ -148,16 +149,49 @@ fun DetailScreen(rawItem: MediaItem) {
     if (d?.seasons?.isNotEmpty() == true && !wasSeries) wasSeries = true
     val isSeries = wasSeries || d?.seasons?.isNotEmpty() == true || item.kind == Kind.SERIES
 
-    fun playVersion(v: VersionOption) {
+    /** Every server for this movie, best first: the one asked for, then working ones by speed, failed ones last. */
+    fun serverOrder(first: VersionOption?, all: List<VersionOption>): List<VersionOption> {
+        fun health(v: VersionOption): Int {
+            val u = v.playable?.url
+            return when {
+                u != null && (u in deadUrls || live.tufan.app.data.ServerHealth.isDead(u)) -> 2
+                v.alt != null && live.tufan.app.data.ServerHealth.isDead(v.alt.sourceId) -> 2
+                else -> 0
+            }
+        }
+        val rest = all.filter { it !== first }.sortedWith(compareBy<VersionOption>(
+            { health(it) },
+            { val ps = Store.titlePrefs(item).source; if (ps != null && it.sourceId == ps) 0 else 1 },
+            { it.playable?.url?.let { u -> speeds[u] } ?: Long.MAX_VALUE },
+        ))
+        return listOfNotNull(first) + rest
+    }
+
+    fun playVersion(v: VersionOption, all: List<VersionOption> = listOf(v)) {
         v.sourceId?.let { sid -> Store.updateTitlePrefs(item) { it.copy(source = sid) } }
+        val servers = serverOrder(v, all).map { o ->
+            live.tufan.app.player.ServerOpt(
+                listOf(o.sub.substringBefore(" ·"), o.label).filter { it.isNotBlank() && it != "Play" }.joinToString(" · "),
+                o.playable?.copy(title = shown.title), o.alt,
+            )
+        }
         if (v.playable != null) {
-            Nav.playItem(ctx, shown, listOf(v.playable.copy(title = shown.title)))
+            Nav.playItem(ctx, shown, listOf(v.playable.copy(title = shown.title)), servers = servers)
         } else if (v.alt != null) {
             scope.launch {
                 val ad = runCatching { Catalog.detail(v.alt) }.getOrNull()
                 when {
+                    ad == null && servers.size > 1 -> {
+                        // that server is down: start from the next one instead
+                        val nxt = servers.drop(1).firstOrNull { it.playable != null }
+                        if (nxt != null) Nav.playItem(ctx, shown, listOf(nxt.playable!!), servers = listOf(nxt) + servers.filter { it !== nxt })
+                        else Toast.makeText(ctx, "That server didn't answer", Toast.LENGTH_SHORT).show()
+                    }
                     ad == null -> Toast.makeText(ctx, "That server didn't answer", Toast.LENGTH_SHORT).show()
-                    ad.versions.isNotEmpty() -> Nav.playItem(ctx, shown, listOf(ad.versions.first().copy(title = shown.title)))
+                    ad.versions.isNotEmpty() -> {
+                        val p0 = ad.versions.first().copy(title = shown.title)
+                        Nav.playItem(ctx, shown, listOf(p0), servers = listOf(servers.first().copy(playable = p0)) + servers.drop(1))
+                    }
                     ad.seasons.isNotEmpty() -> Nav.open(ctx, v.alt)
                     else -> Toast.makeText(ctx, "No stream on that server", Toast.LENGTH_SHORT).show()
                 }
@@ -180,10 +214,13 @@ fun DetailScreen(rawItem: MediaItem) {
         val urls = versionOptionsRaw.mapNotNull { it.playable?.url?.takeIf { u -> u.startsWith("http") } }
         if (urls.size > 1 || alts.isNotEmpty()) {
             val m = HashMap<String, Long>()
+            val dead = HashSet<String>()
             kotlinx.coroutines.coroutineScope {
-                urls.map { u -> async { latency(u)?.let { u to it } } }.forEach { d -> d.await()?.let { (u, ms) -> m[u] = ms } }
+                urls.map { u -> async { u to latency(u) } }.forEach { d -> d.await().let { (u, ms) -> if (ms != null) m[u] = ms else dead += u } }
             }
             speeds = m
+            deadUrls = dead
+            dead.forEach { live.tufan.app.data.ServerHealth.markDead(it) }
         }
     }
     val fastestUrl = speeds.minByOrNull { it.value }?.key
@@ -192,7 +229,15 @@ fun DetailScreen(rawItem: MediaItem) {
 
     fun playEpisode(si: Int, ei: Int) {
         val season = d?.seasons?.getOrNull(si) ?: return
-        Nav.playItem(ctx, shown, season.episodes.map { it.playable }, ei, season.episodes.map { "${season.name} · ${it.title}" })
+        val sn = live.tufan.app.util.Names.seasonNumber(season.name) ?: (si + 1)
+        val nums = season.episodes.mapIndexed { i, e -> sn to (e.number ?: live.tufan.app.util.Names.episodeNumber(e.title) ?: (i + 1)) }
+        // the same show on the other servers (the one being browsed excluded), working ones first
+        val others = (listOf(item) + alts.filter { it.kind == Kind.SERIES }).distinctBy { it.key }.filter { it.key != active.key }
+            .sortedBy { if (live.tufan.app.data.ServerHealth.isDead(it.sourceId)) 1 else 0 }
+        Nav.playItem(
+            ctx, shown, season.episodes.map { it.playable }, ei, season.episodes.map { "${season.name} · ${it.title}" },
+            seriesAlts = others, episodeNums = nums,
+        )
     }
 
     fun mainPlay() {
@@ -202,10 +247,9 @@ fun DetailScreen(rawItem: MediaItem) {
             if (last?.playUrl != null) { Nav.resume(ctx, last); return }
             playEpisode(0, 0)
         } else if (versionOptions.isNotEmpty()) {
-            val best = versionOptions.firstOrNull { prefSource != null && it.sourceId == prefSource }
-                ?: versionOptions.firstOrNull { it.playable?.url != null && it.playable.url == fastestUrl }
-                ?: versionOptions.first()
-            playVersion(best)
+            // working servers only, preferred/fastest first; dead ones stay at the back as a last resort
+            val ordered = serverOrder(null, versionOptions)
+            playVersion(ordered.first(), ordered)
         }
         else Toast.makeText(ctx, "No stream found for this title", Toast.LENGTH_SHORT).show()
     }
@@ -272,7 +316,7 @@ fun DetailScreen(rawItem: MediaItem) {
                     LazyRow(contentPadding = PaddingValues(horizontal = screenPad()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(versionOptions) { v ->
                             val fast = v.playable?.url != null && v.playable.url == fastestUrl && speeds.size > 1
-                            VersionCard(v.copy(sub = v.sub + if (fast) " · ⚡ fastest" else "")) { playVersion(v) }
+                            VersionCard(v.copy(sub = v.sub + if (fast) " · ⚡ fastest" else "")) { playVersion(v, versionOptions) }
                         }
                     }
                 }

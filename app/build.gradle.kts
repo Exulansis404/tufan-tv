@@ -19,6 +19,7 @@ android {
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         buildConfigField("String", "TMDB_KEY", "\"070fb2a04b3d3d0640dac8d65342a79a\"")
+        buildConfigField("String", "OS_KEY", "\"KeD66y0dHaUu1fKWOTVUFEeESqwnSiHU\"")
     }
 
     val releaseKeystore = rootProject.file("keystore/release.jks")

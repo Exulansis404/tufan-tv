@@ -81,7 +81,7 @@ class ExoEngine(private val ctx: Context) : PlayerEngine {
             .setBufferDurationsMs(15_000, 60_000, 1_500, 3_000)
             .build()
         ExoPlayer.Builder(ctx, renderers)
-            .setMediaSourceFactory(DefaultMediaSourceFactory(ds))
+            .setMediaSourceFactory(DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(ctx, ds)))
             .setLoadControl(load)
             .build().apply {
                 playWhenReady = true
