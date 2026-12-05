@@ -57,6 +57,9 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.foundation.focusGroup
+import androidx.compose.ui.graphics.Brush
 import kotlinx.coroutines.launch
 import live.tufan.app.data.Catalog
 import androidx.compose.ui.graphics.Color
@@ -76,6 +79,7 @@ import live.tufan.app.ui.screens.SearchScreen
 import live.tufan.app.ui.screens.SectionScreen
 import live.tufan.app.ui.screens.SettingsScreen
 import live.tufan.app.ui.theme.LocalIsTv
+import live.tufan.app.ui.components.tvEntry
 import live.tufan.app.ui.theme.Tc
 import live.tufan.app.ui.theme.TufanTheme
 
@@ -87,6 +91,7 @@ class MainActivity : ComponentActivity() {
         if (intent?.getBooleanExtra("selftest", false) == true) {
             Thread { live.tufan.app.util.Diag.selfTest() }.start()
         }
+        if (intent?.getBooleanExtra("demoChannels", false) == true || intent?.getBooleanExtra("demo", false) == true) Startup.demo = true
         if (intent?.getBooleanExtra("demoChannels", false) == true) {
             // test-only: fill Live TV with the bundled logos so tiles can be checked without the ISP servers
             val keys = runCatching { assets.list("logos")?.map { it.removeSuffix(".png") } }.getOrNull().orEmpty()
@@ -148,81 +153,148 @@ private fun tabIcon(t: Tab): ImageVector = when (t) {
     Tab.Settings -> Icons.Filled.Settings
 }
 
+/** Start-up state: the splash stays until the first content arrives (or the servers turn out to be offline). */
+object Startup {
+    val contentReady = mutableStateOf(false)
+    val startedAt = android.os.SystemClock.uptimeMillis()
+    /** test-only: skip the off-network notice so layouts can be checked on an emulator */
+    var demo = false
+}
+
+/** Scrolls so the focused tile sits near the start of a row / top of the page ("pivot"), with a calm animation. */
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+private val PivotSpec = object : androidx.compose.foundation.gestures.BringIntoViewSpec {
+    override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
+        // keep the focused item about 12% in from the leading edge; never cut off a large item
+        val pivot = containerSize * 0.12f
+        val target = if (size > containerSize - pivot) 0f else pivot
+        return offset - target
+    }
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class, androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun Root() {
     val tv = LocalIsTv.current
     val tab by Nav.tab
     val holder = rememberSaveableStateHolder()
-    BackHandler(enabled = Nav.stack.isNotEmpty() || tab != Tab.Home) {
-        if (!Nav.pop()) Nav.selectTab(Tab.Home)
+    val ctx = LocalContext.current
+    val lastBack = remember { longArrayOf(0L) }
+    BackHandler(enabled = Nav.menu.value == null) {
+        when {
+            Nav.pop() -> {}
+            tab != Tab.Home -> Nav.selectTab(Tab.Home)
+            android.os.SystemClock.uptimeMillis() - lastBack[0] < 2200 -> (ctx as? android.app.Activity)?.finish()
+            else -> {
+                lastBack[0] = android.os.SystemClock.uptimeMillis()
+                android.widget.Toast.makeText(ctx, "Press Back again to exit", android.widget.Toast.LENGTH_SHORT).show()
+            }
+        }
+    }
+    val screen = Nav.screenKey()
+    // Put focus on the right tile when a screen opens from the content (TV).
+    androidx.compose.runtime.LaunchedEffect(screen) {
+        if (!tv || !FocusMemory.wantContent) return@LaunchedEffect
+        FocusMemory.wantContent = false
+        val hasMemory = FocusMemory.last[screen] != null
+        for (i in 0 until 80) {
+            kotlinx.coroutines.delay(if (i == 0) 60 else 100)
+            val remembered = FocusMemory.last[screen]?.let { FocusMemory.live["$screen|$it"] }
+            val t = remembered ?: if (!hasMemory || i > 8) (if (FocusMemory.entryAttached > 0) FocusMemory.entry else null) else null
+            if (t != null && runCatching { t.requestFocus() }.isSuccess) return@LaunchedEffect
+            if (i > 30 && Startup.contentReady.value) break
+        }
+        runCatching { FocusMemory.rail.requestFocus() }
     }
     Box(Modifier.fillMaxSize().background(Tc.bg)) {
         if (tv) {
-            Row(Modifier.fillMaxSize()) {
-                TvRail(tab)
-                Box(Modifier.weight(1f).fillMaxHeight()) { Content(tab, holder) }
+            CompositionLocalProvider(androidx.compose.foundation.gestures.LocalBringIntoViewSpec provides PivotSpec) {
+                Box(
+                    Modifier.fillMaxSize().padding(start = RailCollapsed)
+                        .focusProperties {
+                            enter = { FocusMemory.current ?: FocusMemory.target(screen) ?: androidx.compose.ui.focus.FocusRequester.Default }
+                        }
+                        .focusGroup()
+                ) { Content(tab, holder, screen) }
             }
+            TvRail(tab)
         } else {
             Column(Modifier.fillMaxSize()) {
-                Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) { Content(tab, holder) }
+                Box(Modifier.weight(1f).fillMaxWidth().statusBarsPadding()) { Content(tab, holder, screen) }
                 PhoneBar(tab)
             }
         }
+        StartupSplash()
         UpdateDialog()
         ActionMenu()
     }
 }
 
+private val RailCollapsed = 76.dp
+
 @Composable
-private fun Content(tab: Tab, holder: androidx.compose.runtime.saveable.SaveableStateHolder) {
-    val top = Nav.stack.lastOrNull()
-    if (top != null) {
-        holder.SaveableStateProvider(top.toString()) {
-            when (top) {
-                is Dest.Detail -> DetailScreen(top.item)
-                is Dest.Grid -> GridScreen(top.feedKey)
-                is Dest.Folder -> FolderScreen(top.url, top.title)
-                is Dest.ShelfDest -> FolderScreen(null, top.shelf.title, shelf = top.shelf)
+private fun Content(tab: Tab, holder: androidx.compose.runtime.saveable.SaveableStateHolder, screen: String) {
+    CompositionLocalProvider(LocalScreenKey provides screen) {
+        val top = Nav.stack.lastOrNull()
+        if (top != null) {
+            holder.SaveableStateProvider(top.toString()) {
+                when (top) {
+                    is Dest.Detail -> DetailScreen(top.item)
+                    is Dest.Grid -> GridScreen(top.feedKey)
+                    is Dest.Folder -> FolderScreen(top.url, top.title)
+                    is Dest.ShelfDest -> FolderScreen(null, top.shelf.title, shelf = top.shelf)
+                }
             }
+            return@CompositionLocalProvider
         }
-        return
-    }
-    holder.SaveableStateProvider(tab.name) {
-        when (tab) {
-            Tab.Home -> HomeScreen()
-            Tab.Movies -> SectionScreen(series = false)
-            Tab.Series -> SectionScreen(series = true)
-            Tab.Live -> LiveScreen()
-            Tab.Library -> LibraryScreen()
-            Tab.Search -> SearchScreen()
-            Tab.MyList -> MyListScreen()
-            Tab.Settings -> SettingsScreen()
+        holder.SaveableStateProvider(tab.name) {
+            when (tab) {
+                Tab.Home -> HomeScreen()
+                Tab.Movies -> SectionScreen(series = false)
+                Tab.Series -> SectionScreen(series = true)
+                Tab.Live -> LiveScreen()
+                Tab.Library -> LibraryScreen()
+                Tab.Search -> SearchScreen()
+                Tab.MyList -> MyListScreen()
+                Tab.Settings -> SettingsScreen()
+            }
         }
     }
 }
 
+/** Side menu on TV. It slides open *over* the content (the content never moves). */
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 private fun TvRail(selected: Tab) {
     var expanded by remember { mutableStateOf(false) }
-    val width by animateDpAsState(if (expanded) 200.dp else 76.dp, label = "rail")
-    Column(
-        Modifier.width(width).fillMaxHeight()
-            .background(if (expanded) Color(0xF0101016) else Color(0xFF0E0E14))
-            .onFocusChanged { expanded = it.hasFocus }
-            .padding(vertical = 24.dp, horizontal = 12.dp),
-        verticalArrangement = Arrangement.spacedBy(6.dp),
-    ) {
-        Box(Modifier.height(56.dp).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
-            Image(
-                painterResource(if (expanded) R.drawable.logo_full else R.drawable.logo_mark), "Tufan",
-                modifier = Modifier.height(if (expanded) 40.dp else 34.dp).padding(start = 6.dp),
-            )
-        }
-        Spacer(Modifier.height(16.dp))
-        Tab.entries.forEach { t ->
-            RailItem(t, t == selected, expanded)
-            if (t == Tab.Search) Spacer(Modifier.height(10.dp))
-            if (t == Tab.Library) Spacer(Modifier.weight(1f))
+    val width by animateDpAsState(if (expanded) 210.dp else RailCollapsed, androidx.compose.animation.core.tween(180), label = "rail")
+    val scrim by androidx.compose.animation.core.animateFloatAsState(if (expanded) 1f else 0f, androidx.compose.animation.core.tween(180), label = "scrim")
+    Box(Modifier.fillMaxHeight()) {
+        if (scrim > 0f) Box(
+            Modifier.fillMaxHeight().width(560.dp)
+                .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.85f * scrim), Color.Transparent)))
+        )
+        Column(
+            Modifier.width(width).fillMaxHeight()
+                .background(if (expanded) Color(0xFA101016) else Color(0xFF0E0E14))
+                .onFocusChanged { expanded = it.hasFocus }
+                .focusProperties { enter = { FocusMemory.rail } }
+                .focusGroup()
+                .padding(vertical = 24.dp, horizontal = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            Box(Modifier.height(56.dp).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+                Image(
+                    painterResource(if (expanded) R.drawable.logo_full else R.drawable.logo_mark), "Tufan",
+                    modifier = Modifier.height(if (expanded) 40.dp else 34.dp).padding(start = 6.dp),
+                )
+            }
+            Spacer(Modifier.height(16.dp))
+            Tab.entries.forEach { t ->
+                RailItem(t, t == selected, expanded)
+                if (t == Tab.Search) Spacer(Modifier.height(10.dp))
+                if (t == Tab.Library) Spacer(Modifier.weight(1f))
+            }
         }
     }
 }
@@ -235,14 +307,87 @@ private fun RailItem(t: Tab, selected: Boolean, expanded: Boolean) {
     val fg = when { focused -> Color.Black; selected -> Color.White; else -> Tc.muted }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg)
+            .then(if (selected) Modifier.focusRequester(FocusMemory.rail) else Modifier)
             .clickable(interactionSource = interaction, indication = null) { Nav.selectTab(t) }
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
         Icon(tabIcon(t), t.label, tint = if (selected && !focused) Tc.accent else fg, modifier = Modifier.size(22.dp))
-        AnimatedVisibility(expanded) {
+        if (expanded) {
             Text(t.label, color = fg, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 14.dp), maxLines = 1)
         }
+    }
+}
+
+/** Logo + progress while the servers are contacted, so the app never looks frozen. */
+@Composable
+private fun StartupSplash() {
+    var visible by remember { mutableStateOf(!Startup.contentReady.value) }
+    val ready = Startup.contentReady.value
+    val checked = Catalog.checkedCount
+    val online = Catalog.onlineCount
+    val total = Catalog.serverCount
+    androidx.compose.runtime.LaunchedEffect(Unit) {
+        // never hold the user for more than ~12 s
+        kotlinx.coroutines.delay(12_000); visible = false
+    }
+    val tabNow = Nav.tab.value
+    androidx.compose.runtime.LaunchedEffect(ready, checked, online, tabNow) {
+        val contentTab = tabNow in setOf(Tab.Home, Tab.Movies, Tab.Series, Tab.Live) && Nav.stack.isEmpty()
+        if (ready || Catalog.allOffline || Startup.demo || (checked == total && !contentTab)) {
+            kotlinx.coroutines.delay(if (ready) 250 else 0); visible = false
+        }
+    }
+    androidx.compose.animation.AnimatedVisibility(
+        visible, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(350)),
+    ) {
+        Box(
+            Modifier.fillMaxSize().background(Tc.bg).clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
+            contentAlignment = Alignment.Center,
+        ) {
+            Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 360.dp).padding(24.dp)) {
+                Image(painterResource(R.drawable.logo_full), "Tufan", modifier = Modifier.height(64.dp))
+                Spacer(Modifier.height(28.dp))
+                val progress = if (checked < total) checked.toFloat() / total * 0.6f else 0.6f + 0.4f * (if (ready) 1f else 0.5f)
+                val anim by androidx.compose.animation.core.animateFloatAsState(progress, label = "p")
+                androidx.compose.material3.LinearProgressIndicator(
+                    progress = { anim }, color = Tc.accent, trackColor = Color.White.copy(alpha = 0.12f),
+                    modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                )
+                Spacer(Modifier.height(14.dp))
+                Text(
+                    if (checked < total) "Connecting to servers…  $checked of $total" else "Loading titles from $online servers…",
+                    color = Tc.muted, style = MaterialTheme.typography.bodyMedium,
+                )
+            }
+        }
+    }
+}
+
+/** Shown on content screens when none of the servers answer (not on the ISP network). */
+@Composable
+fun OfflineNotice() {
+    if (!Catalog.allOffline || Startup.demo) return
+    var busy by remember { mutableStateOf(false) }
+    androidx.compose.runtime.LaunchedEffect(Catalog.checkedCount) { if (Catalog.checkedCount == Catalog.serverCount) busy = false }
+    Column(
+        Modifier.padding(horizontal = live.tufan.app.ui.components.screenPad(), vertical = 16.dp).fillMaxWidth()
+            .background(Tc.surface, RoundedCornerShape(16.dp)).padding(22.dp)
+    ) {
+        Text("Can't reach the Tufan servers", style = MaterialTheme.typography.titleLarge)
+        Spacer(Modifier.height(6.dp))
+        Text(
+            "Tufan only works on your internet provider's network. Check that this device is connected to your home Wi-Fi " +
+                "or cable (not mobile data or a VPN), then try again.",
+            color = Tc.muted, style = MaterialTheme.typography.bodyMedium,
+        )
+        Spacer(Modifier.height(14.dp))
+        live.tufan.app.ui.components.PillButton(
+            if (busy) "Checking…" else "Try again",
+            onClick = { busy = true; live.tufan.app.ui.screens.Feeds.clear() },
+            icon = Icons.Filled.Refresh, primary = true,
+            modifier = Modifier.tvEntry(),
+        )
     }
 }
 

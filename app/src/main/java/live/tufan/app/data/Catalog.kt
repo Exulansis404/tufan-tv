@@ -79,14 +79,29 @@ object Catalog {
         scope.launch { files.loadCircleIndexes() }
     }
 
-    fun refreshStatus() {
+    fun refreshStatus(reset: Boolean = false) {
+        if (reset) status.clear()
         all.forEach { s ->
             scope.launch {
-                val ok = withTimeoutOrNull(7000) { Http.reachable(s.probeUrl) } ?: false
+                val ok = withTimeoutOrNull(6000) { Http.reachable(s.probeUrl) } ?: false
                 status[s.id] = ok
             }
         }
     }
+
+    /** Waits (briefly) until every server has been checked, so offline ones are skipped instead of waited on. */
+    suspend fun awaitChecked(maxMs: Long = 6500) {
+        withTimeoutOrNull(maxMs) { while (all.any { status[it.id] == null }) kotlinx.coroutines.delay(80) }
+    }
+
+    /** Every server has been checked and none of the movie/TV servers answered: we're off the ISP network. */
+    val allOffline: Boolean
+        get() = all.all { status[it.id] != null } && all.none { status[it.id] == true }
+
+    /** How many servers have been checked / are online (for the start-up screen). */
+    val checkedCount: Int get() = all.count { status[it.id] != null }
+    val onlineCount: Int get() = all.count { status[it.id] == true }
+    val serverCount: Int get() = all.size
 
     private fun usable(id: String): Boolean = status[id] != false && !Store.hiddenSources.contains(id)
 
@@ -134,6 +149,7 @@ object Catalog {
         val hasMore: Boolean get() = parts.any { !it.done && Catalog.usable(it.sourceId) }
 
         suspend fun loadMore(): List<MediaItem> {
+          Catalog.awaitChecked()
           mutex.withLock {
             val active = parts.filter { !it.done && Catalog.usable(it.sourceId) }
             if (active.isEmpty()) return items.toList()
@@ -141,7 +157,7 @@ object Catalog {
                 active.map { p ->
                     async {
                         val src = Catalog.source(p.sourceId) ?: return@async emptyList<MediaItem>()
-                        val page: Page? = withTimeoutOrNull(15000) { runCatching { src.feed(p.feedId, p.page) }.getOrNull() }
+                        val page: Page? = withTimeoutOrNull(12000) { runCatching { src.feed(p.feedId, p.page) }.getOrNull() }
                         if (page == null) { p.done = true; emptyList() } else {
                             p.page++
                             if (!page.hasMore || page.items.isEmpty()) p.done = true
@@ -213,7 +229,7 @@ object Catalog {
         synchronized(alternates) { alternates[key]?.values?.filter { yearsMatch(it.year, item.year) }?.forEach { found[it.key] = it } }
         val others = vodSources.filter { it.id != item.sourceId && usable(it.id) }
         others.map { s ->
-            async { withTimeoutOrNull(8000) { runCatching { s.search(item.title) }.getOrNull() } ?: emptyList() }
+            async { withTimeoutOrNull(6000) { runCatching { s.search(item.title) }.getOrNull() } ?: emptyList() }
         }.awaitAll().flatten().map(::normalize).forEach { r ->
             if (r.kind != item.kind) return@forEach
             val sameTitle = Names.titleKey(r.title) == keyNoYear
@@ -225,6 +241,7 @@ object Catalog {
     // ------------------------------------------------------------- home
 
     suspend fun homeExtras(): List<Row> = coroutineScope {
+        awaitChecked()
         listOf(circle, haat).filter { usable(it.id) }.map { s ->
             async { withTimeoutOrNull(12000) { runCatching { s.homeRows() }.getOrNull() } ?: emptyList() }
         }.awaitAll().flatten().map { r -> r.copy(items = r.items.map(::normalize).onEach(::remember)) }
@@ -235,6 +252,7 @@ object Catalog {
     data class SearchResult(val titles: List<MediaItem>, val files: List<MediaItem>, val channels: List<Channel>)
 
     suspend fun search(query: String): SearchResult = coroutineScope {
+        awaitChecked()
         val q = query.trim()
         val chJob = async { runCatching { channels() }.getOrDefault(emptyList()) }
         val jobs = vodSources.filter { usable(it.id) }.map { s ->
@@ -272,6 +290,7 @@ object Catalog {
     suspend fun channels(force: Boolean = false): List<Channel> {
       chLock.withLock {
         channelCache?.let { (t, v) -> if (!force && System.currentTimeMillis() - t < 15 * 60_000 && v.isNotEmpty()) return v }
+        awaitChecked()
         val lists = coroutineScope {
             liveSources.filter { usable(it.id) }.map { s ->
                 async { withTimeoutOrNull(15000) { runCatching { s.channels() }.getOrNull() } ?: emptyList() }
@@ -297,7 +316,7 @@ object Catalog {
     fun clearCaches() {
         channelCache = null
         live.tufan.app.sources.DirIndex.clearCache()
-        refreshStatus()
+        refreshStatus(reset = true)
     }
 
     fun channelPlayables(ch: Channel): List<Playable> = ch.streams.mapNotNull { s ->

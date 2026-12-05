@@ -11,6 +11,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
@@ -51,6 +52,7 @@ fun LiveScreen() {
         scope.launch {
             channels = runCatching { Catalog.channels(force) }.getOrDefault(emptyList())
             Feeds.channels = channels
+            if (channels.isNotEmpty()) live.tufan.app.ui.Startup.contentReady.value = true
             loading = false
         }
     }
@@ -92,11 +94,12 @@ fun LiveScreen() {
                 }
             }
         }
-        items(shown, key = { it.key + it.group }) { ch ->
-            ChannelCard(ch, { Nav.playChannel(ctx, ch, shown) }, Modifier.fillMaxWidth(), number = numbers[ch.key])
+        itemsIndexed(shown, key = { _, c -> c.key + c.group }) { i, ch ->
+            ChannelCard(ch, { Nav.playChannel(ctx, ch, shown) }, Modifier.fillMaxWidth(), number = numbers[ch.key], focusKey = "ch/" + group + "/" + ch.key, entry = i == 0)
         }
         if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
-        if (!loading && channels.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
+        if (!loading && channels.isEmpty() && Catalog.allOffline) item(span = { GridItemSpan(maxLineSpan) }) { live.tufan.app.ui.OfflineNotice() }
+        else if (!loading && channels.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) {
             Message("No live channels are reachable right now. Make sure you're connected to your ISP's network, then tap Refresh.")
         }
     }

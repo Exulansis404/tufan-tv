@@ -66,6 +66,7 @@ import live.tufan.app.ui.components.Message
 import live.tufan.app.ui.components.PillButton
 import live.tufan.app.ui.components.Poster
 import live.tufan.app.ui.components.screenPad
+import live.tufan.app.ui.components.tvEntry
 import live.tufan.app.ui.theme.LocalIsTv
 import live.tufan.app.ui.theme.Tc
 
@@ -108,8 +109,10 @@ fun DetailScreen(rawItem: MediaItem) {
         try { detail = Catalog.detail(active) } catch (e: Exception) { error = "Couldn't load this title (${e.message ?: "network error"})." }
     }
     LaunchedEffect(item.key) { meta = runCatching { Meta.lookup(item.title, item.year, item.kind, full = true) }.getOrNull() }
+    var altsLoading by remember(item.key) { mutableStateOf(true) }
     LaunchedEffect(item.key) {
         alts = runCatching { Catalog.alternatesFor(item) }.getOrDefault(emptyList())
+        altsLoading = false
         // Go back to the server used last time for this title.
         val pref = Store.titlePrefs(item).source
         if (pref != null && active.key == item.key && item.sourceId != pref) {
@@ -171,10 +174,8 @@ fun DetailScreen(rawItem: MediaItem) {
         }
     }
     val fastestUrl = speeds.minByOrNull { it.value }?.key
-    val versionOptions = versionOptionsRaw.sortedWith(compareBy(
-        { if (prefSource != null && it.sourceId == prefSource) 0 else 1 },
-        { it.playable?.url?.let { u -> speeds[u] } ?: Long.MAX_VALUE },
-    ))
+    // keep the order stable while the speed test runs (no jumping under the cursor)
+    val versionOptions = versionOptionsRaw.sortedWith(compareBy { if (prefSource != null && it.sourceId == prefSource) 0 else 1 })
 
     fun playEpisode(si: Int, ei: Int) {
         val season = d?.seasons?.getOrNull(si) ?: return
@@ -187,7 +188,12 @@ fun DetailScreen(rawItem: MediaItem) {
             val last = Store.history.firstOrNull { it.item.key == item.key }
             if (last?.playUrl != null) { Nav.resume(ctx, last); return }
             playEpisode(0, 0)
-        } else if (versionOptions.isNotEmpty()) playVersion(versionOptions.first())
+        } else if (versionOptions.isNotEmpty()) {
+            val best = versionOptions.firstOrNull { prefSource != null && it.sourceId == prefSource }
+                ?: versionOptions.firstOrNull { it.playable?.url != null && it.playable.url == fastestUrl }
+                ?: versionOptions.first()
+            playVersion(best)
+        }
         else Toast.makeText(ctx, "No stream found for this title", Toast.LENGTH_SHORT).show()
     }
 
@@ -257,6 +263,10 @@ fun DetailScreen(rawItem: MediaItem) {
                         }
                     }
                 }
+                if (altsLoading) item {
+                    Text("Checking other servers…", color = Tc.muted, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(start = screenPad(), top = 8.dp))
+                }
             }
             val seriesSources = listOf(item) + alts.filter { it.kind == Kind.SERIES }
             if (isSeries && seriesSources.size > 1) {
@@ -306,7 +316,7 @@ private fun Buttons(ready: Boolean, series: Boolean, fav: Boolean, onPlay: () ->
     val ctx = LocalContext.current
     val tv = LocalIsTv.current
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PillButton(if (!ready) "Loading…" else if (series) "Play" else "Watch now", onClick = onPlay, icon = Icons.Filled.PlayArrow, primary = true)
+        PillButton(if (!ready) "Loading…" else if (series) "Play" else "Watch now", onClick = onPlay, icon = Icons.Filled.PlayArrow, primary = true, modifier = Modifier.tvEntry())
         PillButton(if (fav) "In My List" else "My List", onClick = onFav, icon = if (fav) Icons.Filled.Check else Icons.Filled.Add)
         if (!tv && ready) PillButton("TV", onClick = {
             val devs = live.tufan.app.data.CastLink.devices.toList()

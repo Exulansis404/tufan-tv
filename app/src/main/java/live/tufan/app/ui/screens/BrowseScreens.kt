@@ -13,6 +13,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.grid.itemsIndexed
 import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.foundation.lazy.items
 import androidx.compose.material3.MaterialTheme
@@ -49,6 +50,7 @@ fun SectionScreen(series: Boolean) {
     val tv = LocalIsTv.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
         item { PhoneTopBar(if (series) "Series" else "Movies") }
+        item { live.tufan.app.ui.OfflineNotice() }
         if (tv) item {
             Text(
                 if (series) "Series" else "Movies", style = MaterialTheme.typography.headlineMedium,
@@ -63,7 +65,7 @@ fun SectionScreen(series: Boolean) {
                 items(feeds, key = { it.key }) { f -> Chip(f.title, false) { Nav.push(Dest.Grid(f.key)) } }
             }
         }
-        feeds.forEach { f -> item(key = f.key) { FeedRow(f.key) } }
+        feeds.forEachIndexed { i, f -> item(key = f.key) { FeedRow(f.key, entry = i == 0) } }
     }
 }
 
@@ -129,7 +131,7 @@ fun GridScreen(feedKey: String) {
                 }
             }
         }
-        items(shown, key = { it.key }) { it2 -> PosterCard(it2, onClick = { Nav.open(ctx, it2) }, width = androidx.compose.ui.unit.Dp.Unspecified, modifier = Modifier.fillMaxWidth()) }
+        itemsIndexed(shown, key = { _, m -> m.key }) { i, it2 -> PosterCard(it2, onClick = { Nav.open(ctx, it2) }, width = androidx.compose.ui.unit.Dp.Unspecified, modifier = Modifier.fillMaxWidth(), entry = i == 0) }
         if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
         if (!loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Message("Nothing here right now — the servers for this category may be offline.") }
         if (!loading && items.isNotEmpty() && shown.isEmpty() && !hasMore) item(span = { GridItemSpan(maxLineSpan) }) { Message("No titles match these filters.") }

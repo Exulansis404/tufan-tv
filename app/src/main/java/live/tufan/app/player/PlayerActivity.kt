@@ -93,6 +93,8 @@ import live.tufan.app.data.Channel
 import live.tufan.app.data.Store
 import live.tufan.app.model.MediaItem
 import live.tufan.app.model.Playable
+import live.tufan.app.net.Http
+import live.tufan.app.net.Urls
 import live.tufan.app.ui.MainActivity
 import live.tufan.app.ui.components.ChannelLogo
 import live.tufan.app.ui.theme.LocalIsTv
@@ -247,7 +249,8 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         error.value = null
         loadJob = lifecycleScope.launch {
             try {
-                val resolved = Catalog.resolve(p)
+                val cached = prefetched[p.resolveRef ?: p.url]?.takeIf { android.os.SystemClock.uptimeMillis() - it.first < 60_000 }?.second
+                val resolved = cached?.copy(title = p.title, live = p.live || cached.live) ?: Catalog.resolve(p)
                 if (resolved.url.isBlank()) throw IllegalStateException("No stream found")
                 triedVlcForThis = false
                 usingVlc = Store.engine.value == "vlc" || (usingVlc && Store.engine.value != "exo" && current?.url == resolved.url)
@@ -282,6 +285,36 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         subtitle.value = "${ch.group} · Live"
         channelLogo.value = ch.logo
         playChannelStream(ch)
+        prefetchNeighbours(idx)
+    }
+
+    /** Resolved streams of the channels above/below the current one, so zapping starts instantly. */
+    private val prefetched = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Playable>>()
+    private var prefetchJob: Job? = null
+
+    private fun prefetchNeighbours(idx: Int) {
+        val list = req.channels ?: return
+        if (list.size < 2) return
+        prefetchJob?.cancel()
+        prefetchJob = lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+            delay(1200) // let the current channel get going first
+            for (d in listOf(1, -1, 2)) {
+                val ch = list[((idx + d) % list.size + list.size) % list.size]
+                val p = Catalog.channelPlayables(ch).firstOrNull() ?: continue
+                val key = p.resolveRef ?: p.url
+                val now = android.os.SystemClock.uptimeMillis()
+                if (prefetched[key]?.let { now - it.first < 45_000 } == true) continue
+                val r = kotlinx.coroutines.withTimeoutOrNull(6000) { runCatching { Catalog.resolve(p) }.getOrNull() } ?: continue
+                if (r.url.isBlank()) continue
+                prefetched[key] = now to r
+                // touch the playlist so the server has it warm
+                if (r.url.contains(".m3u8", ignoreCase = true)) runCatching {
+                    Http.quick.newCall(
+                        okhttp3.Request.Builder().url(Urls.safe(r.url)).build()
+                    ).execute().close()
+                }
+            }
+        }
     }
 
     private fun playChannelStream(ch: Channel) {

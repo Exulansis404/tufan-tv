@@ -53,6 +53,8 @@ import live.tufan.app.ui.components.ItemRow
 import live.tufan.app.ui.components.PillButton
 import live.tufan.app.ui.components.Poster
 import live.tufan.app.ui.components.SectionTitle
+import live.tufan.app.ui.components.SkeletonRow
+import live.tufan.app.ui.components.tvEntry
 import live.tufan.app.ui.components.screenPad
 import live.tufan.app.ui.theme.LocalIsTv
 import live.tufan.app.ui.theme.Tc
@@ -77,15 +79,20 @@ object Feeds {
 }
 
 @Composable
-fun FeedRow(key: String, titleOverride: String? = null) {
+fun FeedRow(key: String, titleOverride: String? = null, entry: Boolean = false) {
     val ctx = LocalContext.current
     val gen = Nav.generation.value
     val pager = remember(key, gen) { Feeds.pager(key) } ?: return
     var items by remember(key, gen) { mutableStateOf(pager.items.toList()) }
+    var loading by remember(key, gen) { mutableStateOf(items.isEmpty()) }
     LaunchedEffect(key, gen) {
         if (items.isEmpty()) items = runCatching { pager.loadMore() }.getOrDefault(emptyList())
+        loading = false
+        if (items.isNotEmpty()) live.tufan.app.ui.Startup.contentReady.value = true
     }
-    ItemRow(titleOverride ?: pager.def.title, items.take(30), onItem = { Nav.open(ctx, it) }, onMore = { Nav.push(Dest.Grid(key)) })
+    val title = titleOverride ?: pager.def.title
+    if (loading && !Catalog.allOffline) SkeletonRow(title)
+    else ItemRow(title, items.take(30), onItem = { Nav.open(ctx, it) }, onMore = { Nav.push(Dest.Grid(key)) }, entry = entry)
 }
 
 @Composable
@@ -94,6 +101,7 @@ fun HomeScreen() {
     val gen = Nav.generation.value
     var extras by remember(gen) { mutableStateOf(Feeds.extras ?: emptyList()) }
     var channels by remember(gen) { mutableStateOf(Feeds.channels ?: emptyList()) }
+    var channelsLoading by remember(gen) { mutableStateOf(Feeds.channels == null) }
     var hero by remember { mutableStateOf<List<MediaItem>>(emptyList()) }
     var newItems by remember(gen) { mutableStateOf<List<MediaItem>>(emptyList()) }
     LaunchedEffect(gen) {
@@ -107,25 +115,32 @@ fun HomeScreen() {
         if (Feeds.extras == null) {
             extras = runCatching { Catalog.homeExtras() }.getOrDefault(emptyList())
             Feeds.extras = extras
+            if (extras.isNotEmpty()) live.tufan.app.ui.Startup.contentReady.value = true
         }
     }
     LaunchedEffect(gen) {
         if (Feeds.channels == null) {
+            channelsLoading = true
             channels = runCatching { Catalog.channels() }.getOrDefault(emptyList())
             Feeds.channels = channels
+            channelsLoading = false
+            if (channels.isNotEmpty()) live.tufan.app.ui.Startup.contentReady.value = true
         }
     }
+    var heroDone by remember { mutableStateOf(false) }
     LaunchedEffect(extras) {
         val fromExtras = extras.flatMap { it.items }.distinctBy { it.key }.take(8)
         hero = fromExtras.ifEmpty {
             Feeds.pager("m_latest")?.let { p -> (if (p.items.isEmpty()) runCatching { p.loadMore() }.getOrDefault(emptyList()) else p.items).take(8) } ?: emptyList()
         }
+        heroDone = true
     }
 
     val isTv = LocalIsTv.current
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
         item { PhoneTopBar(onRefresh = { Feeds.clear() }) }
-        item { Hero(hero) }
+        item { live.tufan.app.ui.OfflineNotice() }
+        item { Hero(hero, loading = !heroDone && !Catalog.allOffline) }
         if (isTv) item {
             Row(Modifier.padding(start = screenPad(), top = 4.dp, bottom = 4.dp)) {
                 PillButton("Refresh", onClick = { Feeds.clear() }, icon = androidx.compose.material.icons.Icons.Filled.Refresh, small = true)
@@ -160,11 +175,11 @@ fun HomeScreen() {
                     ) {
                         val favs = Store.favChannels.mapNotNull { k -> channels.firstOrNull { it.key == k } }
                         val ordered = (favs + channels).distinctBy { it.key }
-                        items(ordered.take(24), key = { it.key }) { ch -> ChannelCard(ch, { Nav.playChannel(ctx, ch, ordered) }) }
+                        items(ordered.take(24), key = { it.key }) { ch -> ChannelCard(ch, { Nav.playChannel(ctx, ch, ordered) }, focusKey = "live/" + ch.key) }
                     }
                 }
             }
-        }
+        } else if (channelsLoading && !Catalog.allOffline) item(key = "liveSk") { SkeletonRow("Live now", wide = true) }
         if (newItems.size >= 3) item(key = "new") { ItemRow("New this week", newItems, onItem = { Nav.open(ctx, it) }) }
         extras.forEach { r -> item(key = "x" + r.title) { ItemRow(r.title, r.items, onItem = { Nav.open(ctx, it) }) } }
         listOf("m_latest", "s_latest", "m_hindi", "m_english", "m_south", "m_dubbed", "s_hindi", "m_bangla", "m_anim", "s_anime", "m_foreign")
@@ -173,9 +188,13 @@ fun HomeScreen() {
 }
 
 @Composable
-private fun Hero(items: List<MediaItem>) {
+private fun Hero(items: List<MediaItem>, loading: Boolean = false) {
     val ctx = LocalContext.current
     val tv = LocalIsTv.current
+    if (items.isEmpty() && loading) {
+        Box(Modifier.fillMaxWidth().height(if (tv) 330.dp else 240.dp).background(Brush.verticalGradient(listOf(Tc.surface, Tc.bg))))
+        return
+    }
     if (items.isEmpty()) {
         Spacer(Modifier.height(if (tv) 24.dp else 8.dp)); return
     }
@@ -200,7 +219,7 @@ private fun Hero(items: List<MediaItem>) {
             Text(meta, color = Tc.muted, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton("Watch", onClick = { Nav.open(ctx, item) }, icon = Icons.Filled.PlayArrow, primary = true)
+                PillButton("Watch", onClick = { Nav.open(ctx, item) }, icon = Icons.Filled.PlayArrow, primary = true, modifier = Modifier.tvEntry())
                 PillButton("More info", onClick = { Nav.open(ctx, item) }, icon = Icons.Filled.Info)
             }
             Spacer(Modifier.height(10.dp))

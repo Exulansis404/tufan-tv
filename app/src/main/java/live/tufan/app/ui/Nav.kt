@@ -45,8 +45,11 @@ object Nav {
     val tab = mutableStateOf(Tab.Home)
     val stack = mutableStateListOf<Dest>()
 
-    fun push(d: Dest) { stack.add(d) }
-    fun pop(): Boolean = if (stack.isNotEmpty()) { stack.removeAt(stack.size - 1); true } else false
+    fun push(d: Dest) { stack.add(d); FocusMemory.wantContent = true }
+    fun pop(): Boolean = if (stack.isNotEmpty()) { stack.removeAt(stack.size - 1); FocusMemory.wantContent = true; true } else false
+
+    /** Key of the screen on show (used to remember focus per screen). */
+    fun screenKey(): String = stack.lastOrNull()?.toString() ?: tab.value.name
     fun selectTab(t: Tab) { stack.clear(); tab.value = t; editContinue.value = false }
 
     /** Opens whatever the user picked from a list. */
@@ -106,5 +109,33 @@ object Nav {
         if (url != null && url.startsWith("http")) {
             playItem(ctx, h.item, listOf(Playable(h.episodeLabel ?: h.item.title, url, sourceId = h.item.sourceId)), episodeLabels = listOfNotNull(h.episodeLabel))
         } else open(ctx, h.item)
+    }
+}
+
+/** Key of the screen a composable belongs to (see [FocusMemory]). */
+val LocalScreenKey = androidx.compose.runtime.staticCompositionLocalOf { "" }
+
+/**
+ * Remembers which tile had focus on each screen (TV), so coming back to a screen,
+ * or moving from the side menu into the content, lands on the same tile instead of a random one.
+ */
+object FocusMemory {
+    /** screen key -> focus key of the tile last focused there */
+    val last = HashMap<String, String>()
+    /** live requesters of composed tiles: "screen|key" -> requester */
+    val live = HashMap<String, androidx.compose.ui.focus.FocusRequester>()
+    /** the requester of the tile focused most recently (still on screen), for rail -> content */
+    var current: androidx.compose.ui.focus.FocusRequester? = null
+    /** the "first thing to focus" on the current screen (Play button, first tile...) */
+    val entry = androidx.compose.ui.focus.FocusRequester()
+    /** the selected item of the TV side menu */
+    val rail = androidx.compose.ui.focus.FocusRequester()
+    var entryAttached = 0
+    /** set when a screen opened from the content (push / back / app start) should take focus */
+    var wantContent = true
+
+    fun target(screen: String): androidx.compose.ui.focus.FocusRequester? {
+        last[screen]?.let { k -> live["$screen|$k"]?.let { return it } }
+        return if (entryAttached > 0) entry else null
     }
 }

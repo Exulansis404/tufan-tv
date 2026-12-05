@@ -134,13 +134,23 @@ object Http {
         JSONArray(get(url, headers))
 
     /** True if the host answers at all (any HTTP status) within a short timeout. */
+    /** Very short limits so an unreachable server is detected within ~3 seconds. */
+    private val probe: OkHttpClient by lazy {
+        quick.newBuilder().connectTimeout(3, TimeUnit.SECONDS).readTimeout(4, TimeUnit.SECONDS)
+            .callTimeout(4500, TimeUnit.MILLISECONDS).build()
+    }
+
     suspend fun reachable(url: String): Boolean = withContext(Dispatchers.IO) {
         try {
-            quick.newCall(Request.Builder().url(Urls.safe(url)).head().build()).execute()
+            probe.newCall(Request.Builder().url(Urls.safe(url)).head().build()).execute()
                 .use { true }
         } catch (e: Exception) {
+            // no route / nothing listening: don't bother retrying with GET
+            if (e is java.net.ConnectException || e is java.net.UnknownHostException ||
+                e is java.net.NoRouteToHostException || e is java.net.SocketTimeoutException ||
+                e is java.io.InterruptedIOException) return@withContext false
             try {
-                quick.newCall(Request.Builder().url(Urls.safe(url)).build()).execute().use { true }
+                probe.newCall(Request.Builder().url(Urls.safe(url)).build()).execute().use { true }
             } catch (e2: Exception) {
                 false
             }

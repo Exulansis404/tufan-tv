@@ -268,6 +268,16 @@ fun SettingsScreen() {
                         Chip(label, Store.engine.value == v) { Store.setEngine(v) }
                     }
                 }
+                Spacer(Modifier.height(16.dp))
+                Text("Subtitle size", style = MaterialTheme.typography.titleMedium)
+                Text("Large sizes add a dark band behind the text so it's easy to read from the sofa.",
+                    color = Tc.muted, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(10.dp))
+                Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                    listOf(0 to "Normal", 1 to "Large", 2 to "Extra large").forEach { (v, label) ->
+                        Chip(label, Store.subtitleSize.value == v) { Store.setSubtitleSize(v) }
+                    }
+                }
             }
         }
 
@@ -286,7 +296,7 @@ fun SettingsScreen() {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
                     Text("Green = reachable from your connection. Turn a server off to hide it everywhere.", color = Tc.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    PillButton("Re-check", onClick = { Catalog.refreshStatus() }, small = true)
+                    PillButton("Re-check", onClick = { Catalog.refreshStatus(reset = true) }, small = true)
                 }
                 Spacer(Modifier.height(8.dp))
             }

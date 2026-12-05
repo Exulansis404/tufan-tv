@@ -1,6 +1,7 @@
 package live.tufan.app.ui.components
 
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
@@ -22,6 +23,7 @@ import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
@@ -54,6 +56,11 @@ import androidx.compose.material.icons.filled.Close
 import androidx.compose.material.icons.filled.Star
 import live.tufan.app.data.Store
 import live.tufan.app.ui.Nav
+import live.tufan.app.ui.FocusMemory
+import live.tufan.app.ui.LocalScreenKey
+import androidx.compose.runtime.DisposableEffect
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
 import live.tufan.app.util.Names
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -84,12 +91,30 @@ fun FocusCard(
     shape: Shape = RoundedCornerShape(10.dp),
     onFocus: ((Boolean) -> Unit)? = null,
     onLongClick: (() -> Unit)? = null,
+    focusKey: String? = null,
     content: @Composable BoxScope.(focused: Boolean) -> Unit,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val scale by animateFloatAsState(if (focused) 1.07f else 1f, label = "scale")
-    LaunchedEffect(focused) { onFocus?.invoke(focused) }
+    val scale by animateFloatAsState(if (focused) 1.07f else 1f, androidx.compose.animation.core.tween(160), label = "scale")
+    val tv = LocalIsTv.current
+    val screen = LocalScreenKey.current
+    val req = remember { FocusRequester() }
+    if (tv) DisposableEffect(screen, focusKey) {
+        val id = "$screen|$focusKey"
+        if (focusKey != null) FocusMemory.live[id] = req
+        onDispose {
+            if (FocusMemory.live[id] === req) FocusMemory.live.remove(id)
+            if (FocusMemory.current === req) FocusMemory.current = null
+        }
+    }
+    LaunchedEffect(focused) {
+        onFocus?.invoke(focused)
+        if (focused && tv) {
+            FocusMemory.current = req
+            if (focusKey != null) FocusMemory.last[screen] = focusKey
+        }
+    }
     val pressAt = remember { LongArray(1) }
     val longDone = remember { BooleanArray(1) }
     Box(
@@ -131,8 +156,41 @@ fun FocusCard(
                     else -> false
                 }
             }
+            .focusRequester(req)
             .combinedClickable(interactionSource = interaction, indication = null, onLongClick = onLongClick, onClick = onClick)
     ) { content(focused) }
+}
+
+/** Marks the element that should get focus first when a screen opens on TV (Play button, first tile...). */
+@Composable
+fun Modifier.tvEntry(enabled: Boolean = true): Modifier {
+    if (!LocalIsTv.current || !enabled) return this
+    DisposableEffect(Unit) { FocusMemory.entryAttached++; onDispose { FocusMemory.entryAttached-- } }
+    return this.focusRequester(FocusMemory.entry)
+}
+
+/** Grey placeholder row shown while a list is still loading, so the page doesn't jump around. */
+@Composable
+fun SkeletonRow(title: String?, wide: Boolean = false) {
+    val tv = LocalIsTv.current
+    val t = androidx.compose.animation.core.rememberInfiniteTransition(label = "sk")
+    val a by t.animateFloat(
+        0.05f, 0.11f,
+        androidx.compose.animation.core.infiniteRepeatable(androidx.compose.animation.core.tween(900), androidx.compose.animation.core.RepeatMode.Reverse),
+        label = "a",
+    )
+    Column(Modifier.padding(vertical = 8.dp)) {
+        if (title != null) SectionTitle(title) else Spacer(Modifier.height(8.dp))
+        Row(Modifier.padding(horizontal = screenPad(), vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(if (tv) 18.dp else 12.dp)) {
+            repeat(8) {
+                Box(
+                    Modifier.width(if (wide) (if (tv) 150.dp else 112.dp) else posterWidth())
+                        .aspectRatio(if (wide) 1f else 2f / 3f)
+                        .clip(RoundedCornerShape(10.dp)).background(Color.White.copy(alpha = a))
+                )
+            }
+        }
+    }
 }
 
 private val placeholderColors = listOf(
@@ -188,9 +246,9 @@ private fun BoxScope.Placeholder(item: MediaItem) {
 fun posterWidth(): Dp = if (LocalIsTv.current) 138.dp else 112.dp
 
 @Composable
-fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp = posterWidth(), onFocus: ((Boolean) -> Unit)? = null) {
+fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp = posterWidth(), onFocus: ((Boolean) -> Unit)? = null, focusKey: String? = item.key, entry: Boolean = false) {
     Column(modifier.width(width)) {
-        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(2f / 3f), onFocus = onFocus) { _ ->
+        FocusCard(onClick, Modifier.tvEntry(entry).fillMaxWidth().aspectRatio(2f / 3f), onFocus = onFocus, focusKey = focusKey) { _ ->
             Poster(item, Modifier.fillMaxSize())
             val badge = item.quality ?: if (item.kind == Kind.SERIES) "SERIES" else null
             if (badge != null) {
@@ -234,7 +292,7 @@ fun ContinueCard(h: HistoryEntry, onClick: () -> Unit) {
     val w = if (LocalIsTv.current) 260.dp else 220.dp
     val editing = Nav.editContinue.value
     Column(Modifier.width(w)) {
-        FocusCard({ if (editing) Store.removeHistory(h.item) else onClick() }, Modifier.fillMaxWidth().aspectRatio(16f / 9f), onLongClick = {
+        FocusCard({ if (editing) Store.removeHistory(h.item) else onClick() }, Modifier.fillMaxWidth().aspectRatio(16f / 9f), focusKey = "cw/" + h.item.key, onLongClick = {
             Nav.showMenu(
                 h.item.title,
                 "Remove from Continue watching" to { Store.removeHistory(h.item) },
@@ -313,12 +371,12 @@ fun ChannelLogo(ch: Channel, modifier: Modifier = Modifier, focused: Boolean = f
 
 /** Square "glass" channel tile: logo on a semi-transparent panel, number + favourite star. */
 @Composable
-fun ChannelCard(ch: Channel, onClick: () -> Unit, modifier: Modifier = Modifier, number: Int? = null) {
+fun ChannelCard(ch: Channel, onClick: () -> Unit, modifier: Modifier = Modifier, number: Int? = null, focusKey: String? = "ch/" + ch.key, entry: Boolean = false) {
     val w = if (LocalIsTv.current) 150.dp else 112.dp
     val accent = groupColor(ch.group)
     val fav = Store.favChannels.contains(ch.key)
     Column(modifier.width(w)) {
-        FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(1f), shape = RoundedCornerShape(20.dp), onLongClick = {
+        FocusCard(onClick, Modifier.tvEntry(entry).fillMaxWidth().aspectRatio(1f), shape = RoundedCornerShape(20.dp), focusKey = focusKey, onLongClick = {
             Nav.showMenu(
                 ch.name,
                 (if (fav) "Remove from favourite channels" else "Add to favourite channels") to { Store.toggleFavChannel(ch.key) },
@@ -369,7 +427,7 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = 
 fun screenPad(): Dp = if (LocalIsTv.current) 40.dp else 16.dp
 
 @Composable
-fun ItemRow(title: String, items: List<MediaItem>, onItem: (MediaItem) -> Unit, onMore: (() -> Unit)? = null) {
+fun ItemRow(title: String, items: List<MediaItem>, onItem: (MediaItem) -> Unit, onMore: (() -> Unit)? = null, entry: Boolean = false) {
     if (items.isEmpty()) return
     Column(Modifier.padding(vertical = 8.dp)) {
         SectionTitle(title, action = if (onMore != null) "See all" else null, onAction = onMore)
@@ -377,7 +435,7 @@ fun ItemRow(title: String, items: List<MediaItem>, onItem: (MediaItem) -> Unit, 
             contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
             horizontalArrangement = Arrangement.spacedBy(if (LocalIsTv.current) 18.dp else 12.dp),
         ) {
-            items(items, key = { it.key }) { PosterCard(it, onClick = { onItem(it) }) }
+            itemsIndexed(items, key = { _, m -> m.key }) { i, m -> PosterCard(m, onClick = { onItem(m) }, focusKey = title + "/" + m.key, entry = entry && i == 0) }
         }
     }
 }

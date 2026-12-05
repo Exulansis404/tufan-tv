@@ -140,6 +140,21 @@ class ExoEngine(private val ctx: Context) : PlayerEngine {
             setKeepContentOnPlayerReset(false)
             player = this@ExoEngine.player
             layoutParams = FrameLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT)
+            subtitleView?.let { sv ->
+                val size = live.tufan.app.data.Store.subtitleSize.value
+                sv.setApplyEmbeddedStyles(false)
+                sv.setApplyEmbeddedFontSizes(false)
+                sv.setFractionalTextSize(androidx.media3.ui.SubtitleView.DEFAULT_TEXT_SIZE_FRACTION * when (size) { 1 -> 1.35f; 2 -> 1.7f; else -> 1.05f })
+                sv.setStyle(
+                    androidx.media3.ui.CaptionStyleCompat(
+                        android.graphics.Color.WHITE,
+                        if (size == 0) android.graphics.Color.TRANSPARENT else android.graphics.Color.argb(170, 0, 0, 0),
+                        android.graphics.Color.TRANSPARENT,
+                        if (size == 0) androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_OUTLINE else androidx.media3.ui.CaptionStyleCompat.EDGE_TYPE_NONE,
+                        android.graphics.Color.BLACK, null,
+                    )
+                )
+            }
         }
         container.removeAllViews()
         container.addView(v)
@@ -236,12 +251,18 @@ class VlcEngine(private val ctx: Context) : PlayerEngine {
     override val name = "VLC"
     override var listener: EngineListener? = null
     private val libVlc = LibVLC(
-        ctx, arrayListOf(
+        ctx, ArrayList(listOf(
             "--network-caching=2000", "--live-caching=2000", "--file-caching=1500",
             "--http-reconnect", "--audio-time-stretch", "--avcodec-skiploopfilter=1",
             "--subsdec-encoding=UTF-8", "--android-display-chroma=RV32", "-v",
-        )
+        ) + subtitleOptions())
     )
+
+    private fun subtitleOptions(): List<String> = when (live.tufan.app.data.Store.subtitleSize.value) {
+        1 -> listOf("--sub-text-scale=135", "--freetype-background-opacity=170", "--freetype-background-color=0", "--freetype-outline-thickness=0")
+        2 -> listOf("--sub-text-scale=170", "--freetype-background-opacity=170", "--freetype-background-color=0", "--freetype-outline-thickness=0")
+        else -> listOf("--sub-text-scale=105")
+    }
     private val mp = VlcPlayer(libVlc)
     private var layout: VLCVideoLayout? = null
     private var buffering = false

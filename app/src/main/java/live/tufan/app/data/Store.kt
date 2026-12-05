@@ -27,6 +27,8 @@ object Store {
     val favorites = mutableStateListOf<MediaItem>()
     val history = mutableStateListOf<HistoryEntry>()
     val engine = mutableStateOf("auto")          // auto | exo | vlc
+    /** Subtitle text size: 0 = normal, 1 = large, 2 = extra large */
+    val subtitleSize = mutableStateOf(0)
     val tmdbKey = mutableStateOf("")
     val hiddenSources = mutableStateListOf<String>()
     val favChannels = mutableStateListOf<String>()
@@ -40,6 +42,7 @@ object Store {
     fun init(ctx: Context) {
         prefs = ctx.getSharedPreferences("tufan", Context.MODE_PRIVATE)
         engine.value = prefs.getString("engine", "auto") ?: "auto"
+        subtitleSize.value = prefs.getInt("subSize", 0)
         tmdbKey.value = (prefs.getString("tmdb", "") ?: "").ifBlank { live.tufan.app.BuildConfig.TMDB_KEY }
         runCatching {
             val a = JSONArray(prefs.getString("fav", "[]"))
@@ -59,7 +62,7 @@ object Store {
             val a = JSONArray(prefs.getString("favch", "[]"))
             for (i in 0 until a.length()) favChannels += a.getString(i)
         }
-        startWithLastChannel.value = prefs.getBoolean("startLast", live.tufan.app.ui.MainActivity.isTv(ctx))
+        startWithLastChannel.value = prefs.getBoolean("startLast2", false)
         runCatching {
             val o = JSONObject(prefs.getString("seen", "{}") ?: "{}")
             o.keys().forEach { k -> firstSeen[k] = o.optLong(k) }
@@ -118,6 +121,10 @@ object Store {
 
     fun setEngine(v: String) {
         engine.value = v; prefs.edit().putString("engine", v).apply()
+    }
+
+    fun setSubtitleSize(v: Int) {
+        subtitleSize.value = v; prefs.edit().putInt("subSize", v).apply()
     }
 
     fun setTmdbKey(v: String) {
@@ -199,7 +206,7 @@ object Store {
         set(v) { prefs.edit().putString("lastch", v).apply() }
 
     fun setStartWithLastChannel(v: Boolean) {
-        startWithLastChannel.value = v; prefs.edit().putBoolean("startLast", v).apply()
+        startWithLastChannel.value = v; prefs.edit().putBoolean("startLast2", v).apply()
     }
 
     // ------------------------------------------------------------ "new this week"
