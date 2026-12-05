@@ -227,7 +227,7 @@ private fun Root() {
                     n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP || n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
                 if (!dir) return@onPreviewKeyEvent false
                 val now = android.os.SystemClock.uptimeMillis()
-                if (n.repeatCount > 0 && now - lastMove[0] < 140) return@onPreviewKeyEvent true
+                if (n.repeatCount > 0 && now - lastMove[0] < 100) return@onPreviewKeyEvent true
                 lastMove[0] = now
                 false
             }

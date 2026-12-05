@@ -100,7 +100,7 @@ fun FocusCard(
     val focused by interaction.collectIsFocusedAsState()
     val tv = LocalIsTv.current
     // read only in the draw phase (graphicsLayer) so the animation never recomposes the card
-    val scale = animateFloatAsState(if (focused) (if (tv) 1.1f else 1.05f) else 1f, androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "scale")
+    val scale = animateFloatAsState(if (focused) (if (tv) 1.1f else 1.05f) else 1f, androidx.compose.animation.core.tween(150), label = "scale")
     val screen = LocalScreenKey.current
     val req = remember { FocusRequester() }
     val row = LocalRowFocus.current

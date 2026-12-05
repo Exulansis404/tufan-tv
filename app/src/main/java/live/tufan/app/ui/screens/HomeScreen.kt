@@ -221,10 +221,12 @@ fun HomeScreen() {
                 }
             }
         } else if (channelsLoading && !Catalog.allOffline) item(key = "liveSk") { SkeletonRow("Live now", wide = true) }
-        if (newItems.size >= 3) item(key = "new") { ItemRow("New this week", newItems, onItem = { Nav.open(ctx, it) }) }
-        extras.forEach { r -> item(key = "x" + r.title) { ItemRow(r.title, r.items, onItem = { Nav.open(ctx, it) }) } }
+        // Rows whose content arrives late ("New this week", server picks) go below the main rows,
+        // so nothing gets pushed around while you're looking at the top of the page.
         homeFeeds
             .forEach { k -> item(key = k) { FeedRow(k, entry = k == "m_latest" && Store.history.isEmpty() && hero.isEmpty()) } }
+        if (newItems.size >= 3) item(key = "new") { ItemRow("New this week", newItems, onItem = { Nav.open(ctx, it) }) }
+        extras.forEach { r -> item(key = "x" + r.title) { ItemRow(r.title, r.items, onItem = { Nav.open(ctx, it) }) } }
     }
 }
 

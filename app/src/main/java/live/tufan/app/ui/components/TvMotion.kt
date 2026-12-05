@@ -37,13 +37,9 @@ import live.tufan.app.ui.theme.LocalIsTv
  * Pages: nothing moves while the selected row is comfortably on screen; when it isn't, the page
  * glides so the row sits about a third of the way down (its title stays visible).
  */
-private val Glide: AnimationSpec<Float> = tween(durationMillis = 260, easing = FastOutSlowInEasing)
 
 @OptIn(ExperimentalFoundationApi::class)
 class RowGlide(private val startPx: Float) : BringIntoViewSpec {
-    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
-    override val scrollAnimationSpec: AnimationSpec<Float> get() = Glide
-
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         if (size >= containerSize - startPx) return offset
         return offset - startPx
@@ -52,12 +48,9 @@ class RowGlide(private val startPx: Float) : BringIntoViewSpec {
 
 @OptIn(ExperimentalFoundationApi::class)
 object PageGlide : BringIntoViewSpec {
-    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
-    override val scrollAnimationSpec: AnimationSpec<Float> get() = Glide
-
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val top = containerSize * 0.10f
-        val bottom = containerSize * 0.92f
+        val bottom = containerSize * 0.72f
         // fully inside the comfortable area: don't move at all
         if (offset >= top && offset + size <= bottom) return 0f
         val target = containerSize * 0.30f
