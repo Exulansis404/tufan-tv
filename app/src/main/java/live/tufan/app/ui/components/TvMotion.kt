@@ -48,6 +48,11 @@ class RowGlide(private val startPx: Float) : BringIntoViewSpec {
 
 @OptIn(ExperimentalFoundationApi::class)
 object PageGlide : BringIntoViewSpec {
+    // A short eased slide between rows (rows themselves keep the quick default motion).
+    @Suppress("OVERRIDE_DEPRECATION", "DEPRECATION")
+    override val scrollAnimationSpec: AnimationSpec<Float> =
+        tween(durationMillis = 220, easing = androidx.compose.animation.core.CubicBezierEasing(0.2f, 0f, 0f, 1f))
+
     override fun calculateScrollDistance(offset: Float, size: Float, containerSize: Float): Float {
         val top = containerSize * 0.10f
         val bottom = containerSize * 0.72f
