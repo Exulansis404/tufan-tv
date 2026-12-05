@@ -1,0 +1,21 @@
+name: Logo candidates
+
+on:
+  push:
+    paths: [ 'tools/logo_candidates.sh' ]
+
+permissions:
+  contents: write
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - run: bash tools/logo_candidates.sh
+      - run: |
+          git config user.name "Exulansis404"
+          git config user.email "22718067+Exulansis404@users.noreply.github.com"
+          git add tools/logo_candidates
+          git commit -m "Logo candidates for review [skip ci]" || echo nothing
+          git push
