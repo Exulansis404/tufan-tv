@@ -80,6 +80,7 @@ import live.tufan.app.ui.screens.SectionScreen
 import live.tufan.app.ui.screens.SettingsScreen
 import live.tufan.app.ui.theme.LocalIsTv
 import live.tufan.app.ui.components.tvEntry
+import live.tufan.app.ui.components.trackedFocus
 import live.tufan.app.ui.theme.Tc
 import live.tufan.app.ui.theme.TufanTheme
 
@@ -199,8 +200,8 @@ private fun Root() {
         var settled = 0
         for (i in 0 until 250) {
             kotlinx.coroutines.delay(if (i == 0) 60 else 100)
-            val remembered = FocusMemory.last[screen]?.let { FocusMemory.live["$screen|$it"] }
-            val t = remembered ?: if (!hasMemory || i > 8) (if (FocusMemory.entryAttached > 0) FocusMemory.entry else null) else null
+            val remembered = FocusMemory.usable(FocusMemory.last[screen]?.let { FocusMemory.live["$screen|$it"] })
+            val t = remembered ?: if (!hasMemory || i > 8) FocusMemory.usable(FocusMemory.entry) else null
             if (t != null) {
                 val r = runCatching { t.requestFocus() }
                 // a request can be dropped if the target isn't laid out yet: check it really landed
@@ -213,7 +214,7 @@ private fun Root() {
             if (settled > 40) break
         }
         android.util.Log.d("TufanFocus", "fallback to menu on $screen")
-        runCatching { FocusMemory.rail.requestFocus() }
+        FocusMemory.usable(FocusMemory.rail)?.let { r -> runCatching { r.requestFocus() } }
     }
     val lastMove = remember { longArrayOf(0L) }
     val rootFocus = remember { booleanArrayOf(false) }
@@ -228,7 +229,7 @@ private fun Root() {
                     kotlinx.coroutines.delay(120)
                     if (rootFocus[0] || Nav.menu.value != null) return@launch
                     val s2 = Nav.screenKey()
-                    val t = FocusMemory.current ?: FocusMemory.target(s2)
+                    val t = FocusMemory.usable(FocusMemory.current) ?: FocusMemory.target(s2)
                     if (t != null) runCatching { t.requestFocus() }
                 }
             }
@@ -252,7 +253,7 @@ private fun Root() {
                 Box(
                     Modifier.fillMaxSize().padding(start = RailCollapsed)
                         .focusProperties {
-                            enter = { FocusMemory.current ?: FocusMemory.target(screen) ?: androidx.compose.ui.focus.FocusRequester.Default }
+                            enter = { FocusMemory.usable(FocusMemory.current) ?: FocusMemory.target(screen) ?: androidx.compose.ui.focus.FocusRequester.Default }
                         }
                         .focusGroup()
                         .onFocusChanged { FocusMemory.contentHasFocus = it.hasFocus }
@@ -319,7 +320,7 @@ private fun TvRail(selected: Tab) {
             Modifier.width(width).fillMaxHeight()
                 .background(if (expanded) Color(0xFA101016) else Color(0xFF0E0E14))
                 .onFocusChanged { expanded = it.hasFocus }
-                .focusProperties { enter = { FocusMemory.rail } }
+                .focusProperties { enter = { FocusMemory.usable(FocusMemory.rail) ?: androidx.compose.ui.focus.FocusRequester.Default } }
                 .focusGroup()
                 .padding(vertical = 24.dp, horizontal = 12.dp),
             verticalArrangement = Arrangement.spacedBy(6.dp),
@@ -348,7 +349,7 @@ private fun RailItem(t: Tab, selected: Boolean, expanded: Boolean) {
     val fg = when { focused -> Color.Black; selected -> Color.White; else -> Tc.muted }
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg)
-            .then(if (selected) Modifier.focusRequester(FocusMemory.rail) else Modifier)
+            .then(if (selected) Modifier.trackedFocus(FocusMemory.rail) else Modifier)
             .clickable(interactionSource = interaction, indication = null) { Nav.selectTab(t) }
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,

@@ -136,8 +136,20 @@ object FocusMemory {
     /** true while focus is somewhere inside the content area (not the side menu) */
     var contentHasFocus = false
 
+    /**
+     * How many on-screen nodes each requester is attached to. Asking Compose to move focus to a requester
+     * that isn't attached to anything crashes the app, so every target is checked against this first.
+     */
+    private val attached = java.util.IdentityHashMap<androidx.compose.ui.focus.FocusRequester, Int>()
+    fun markAttached(r: androidx.compose.ui.focus.FocusRequester, on: Boolean) {
+        val n = (attached[r] ?: 0) + if (on) 1 else -1
+        if (n <= 0) attached.remove(r) else attached[r] = n
+    }
+    fun usable(r: androidx.compose.ui.focus.FocusRequester?): androidx.compose.ui.focus.FocusRequester? =
+        if (r != null && (attached[r] ?: 0) > 0) r else null
+
     fun target(screen: String): androidx.compose.ui.focus.FocusRequester? {
-        last[screen]?.let { k -> live["$screen|$k"]?.let { return it } }
-        return if (entryAttached > 0) entry else null
+        last[screen]?.let { k -> usable(live["$screen|$k"])?.let { return it } }
+        return usable(entry)
     }
 }

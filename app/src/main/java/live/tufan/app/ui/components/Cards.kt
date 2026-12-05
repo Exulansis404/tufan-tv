@@ -164,7 +164,7 @@ fun FocusCard(
                     else -> false
                 }
             }
-            .focusRequester(req)
+            .trackedFocus(req)
             .combinedClickable(interactionSource = interaction, indication = null, onLongClick = onLongClick, onClick = onClick)
     ) { content(focused) }
 }
@@ -174,7 +174,7 @@ fun FocusCard(
 fun Modifier.tvEntry(enabled: Boolean = true): Modifier {
     if (!LocalIsTv.current || !enabled) return this
     DisposableEffect(Unit) { FocusMemory.entryAttached++; onDispose { FocusMemory.entryAttached-- } }
-    return this.focusRequester(FocusMemory.entry)
+    return this.trackedFocus(FocusMemory.entry)
 }
 
 /** Grey placeholder row shown while a list is still loading, so the page doesn't jump around. */

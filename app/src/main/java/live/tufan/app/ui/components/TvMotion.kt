@@ -29,6 +29,9 @@ import androidx.compose.ui.focus.focusProperties
 import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.Dp
 import live.tufan.app.ui.theme.LocalIsTv
+import live.tufan.app.ui.FocusMemory
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.node.ModifierNodeElement
 
 /**
  * How lists move on TV.
@@ -106,7 +109,9 @@ fun TvRow(
         modifier
             .focusProperties {
                 enter = {
-                    row.last?.let { row.live[it] } ?: firstKey?.let { row.live[it] } ?: FocusRequester.Default
+                    FocusMemory.usable(row.last?.let { row.live[it] })
+                        ?: FocusMemory.usable(firstKey?.let { row.live[it] })
+                        ?: FocusRequester.Default
                 }
             }
             .focusGroup()
@@ -115,4 +120,24 @@ fun TvRow(
             LazyRow(state = state, contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(spacing), content = content)
         }
     }
+}
+
+/** Like Modifier.focusRequester, but records whether the requester is really attached (see FocusMemory.usable). */
+fun Modifier.trackedFocus(req: FocusRequester): Modifier = this.focusRequester(req).then(AttachedElement(req))
+
+private class AttachedElement(val req: FocusRequester) : ModifierNodeElement<AttachedNode>() {
+    override fun create() = AttachedNode(req)
+    override fun update(node: AttachedNode) {
+        if (node.req !== req) {
+            if (node.isAttached) { FocusMemory.markAttached(node.req, false); FocusMemory.markAttached(req, true) }
+            node.req = req
+        }
+    }
+    override fun equals(other: Any?) = other is AttachedElement && other.req === req
+    override fun hashCode() = System.identityHashCode(req)
+}
+
+private class AttachedNode(var req: FocusRequester) : Modifier.Node() {
+    override fun onAttach() = FocusMemory.markAttached(req, true)
+    override fun onDetach() = FocusMemory.markAttached(req, false)
 }
