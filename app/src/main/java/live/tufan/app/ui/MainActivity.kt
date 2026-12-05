@@ -216,8 +216,23 @@ private fun Root() {
         runCatching { FocusMemory.rail.requestFocus() }
     }
     val lastMove = remember { longArrayOf(0L) }
+    val rootFocus = remember { booleanArrayOf(false) }
+    val focusScope = androidx.compose.runtime.rememberCoroutineScope()
     Box(
         Modifier.fillMaxSize().background(Tc.bg)
+            .onFocusChanged { st ->
+                rootFocus[0] = st.hasFocus
+                // Safety net (TV): if the focused tile disappears (a list reloads under it), Android would
+                // otherwise drop focus and the next key press lands in the side menu. Put it back in the page.
+                if (tv && !st.hasFocus) focusScope.launch {
+                    kotlinx.coroutines.delay(120)
+                    if (rootFocus[0] || Nav.menu.value != null) return@launch
+                    val s2 = Nav.screenKey()
+                    val t = FocusMemory.current ?: FocusMemory.target(s2)
+                    if (t != null) runCatching { t.requestFocus() }
+                }
+            }
+            .focusGroup()
             .onPreviewKeyEvent { ev ->
                 // Holding a direction on the remote fires ~20 repeats a second; pace them so lists
                 // glide at a steady speed instead of stuttering through half-finished animations.

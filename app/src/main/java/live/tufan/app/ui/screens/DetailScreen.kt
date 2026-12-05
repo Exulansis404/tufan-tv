@@ -104,9 +104,20 @@ fun DetailScreen(rawItem: MediaItem) {
     var fav by remember(item.key) { mutableStateOf(Store.isFavorite(item)) }
     var active by remember(item.key) { mutableStateOf(item) }
 
+    var switching by remember(item.key) { mutableStateOf(false) }
     LaunchedEffect(active.key) {
-        detail = null; error = null; seasonIdx = 0
-        try { detail = Catalog.detail(active) } catch (e: Exception) { error = "Couldn't load this title (${e.message ?: "network error"})." }
+        // When changing server, keep showing the current page (and keep the focus where it is)
+        // until the new episode list is in, instead of blanking the screen.
+        error = null; switching = detail != null
+        try {
+            val nd = Catalog.detail(active)
+            if (seasonIdx >= nd.seasons.size) seasonIdx = 0
+            detail = nd
+        } catch (e: Exception) {
+            if (detail == null) error = "Couldn't load this title (${e.message ?: "network error"})."
+            else Toast.makeText(ctx, "That server didn't answer", Toast.LENGTH_SHORT).show()
+        }
+        switching = false
     }
     LaunchedEffect(item.key) { meta = runCatching { Meta.lookup(item.title, item.year, item.kind, full = true) }.getOrNull() }
     var altsLoading by remember(item.key) { mutableStateOf(true) }
@@ -133,7 +144,9 @@ fun DetailScreen(rawItem: MediaItem) {
             year = base.year ?: item.year ?: meta?.year,
         )
     }
-    val isSeries = d?.seasons?.isNotEmpty() == true || item.kind == Kind.SERIES
+    var wasSeries by remember(item.key) { mutableStateOf(false) }
+    if (d?.seasons?.isNotEmpty() == true && !wasSeries) wasSeries = true
+    val isSeries = wasSeries || d?.seasons?.isNotEmpty() == true || item.kind == Kind.SERIES
 
     fun playVersion(v: VersionOption) {
         v.sourceId?.let { sid -> Store.updateTitlePrefs(item) { it.copy(source = sid) } }
@@ -205,8 +218,8 @@ fun DetailScreen(rawItem: MediaItem) {
             if (tv) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Tc.bg, Tc.bg.copy(alpha = 0.6f), Color.Transparent))))
         }
         LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 48.dp)) {
-            item { Spacer(Modifier.height(if (tv) 90.dp else 150.dp)) }
-            item {
+            item(key = "space") { Spacer(Modifier.height(if (tv) 90.dp else 150.dp)) }
+            item(key = "top") {
                 Row(Modifier.padding(horizontal = screenPad()), verticalAlignment = Alignment.Bottom) {
                     Poster(shown, Modifier.width(if (tv) 190.dp else 112.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
                     Spacer(Modifier.width(if (tv) 28.dp else 16.dp))
@@ -232,12 +245,12 @@ fun DetailScreen(rawItem: MediaItem) {
                     }
                 }
             }
-            if (!tv) item {
+            if (!tv) item(key = "buttons") {
                 Box(Modifier.padding(horizontal = screenPad(), vertical = 14.dp)) {
                     Buttons(d != null, isSeries, fav, ::mainPlay) { Store.toggleFavorite(shown); fav = Store.isFavorite(shown) }
                 }
             }
-            if (description != null) item {
+            if (description != null) item(key = "desc") {
                 Text(
                     description, color = Tc.text.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = screenPad(), vertical = 12.dp).widthIn(max = 820.dp),
@@ -245,17 +258,17 @@ fun DetailScreen(rawItem: MediaItem) {
                 )
             }
             d?.cast?.let { c ->
-                item { Text("Starring: $c", color = Tc.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = screenPad()), maxLines = 2) }
+                item(key = "cast") { Text("Starring: $c", color = Tc.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = screenPad()), maxLines = 2) }
             }
-            if (d == null && error == null) item { Loading() }
-            error?.let { e -> item { Message(e) } }
+            if (d == null && error == null) item(key = "loading") { Loading() }
+            error?.let { e -> item(key = "error") { Message(e) } }
 
             if (!isSeries && versionOptions.isNotEmpty()) {
-                item {
+                item(key = "vtitle") {
                     Text(if (versionOptions.size > 1) "Choose a version" else "Version", style = MaterialTheme.typography.titleLarge,
                         modifier = Modifier.padding(start = screenPad(), top = 18.dp, bottom = 8.dp))
                 }
-                item {
+                item(key = "versions") {
                     LazyRow(contentPadding = PaddingValues(horizontal = screenPad()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(versionOptions) { v ->
                             val fast = v.playable?.url != null && v.playable.url == fastestUrl && speeds.size > 1
@@ -263,22 +276,22 @@ fun DetailScreen(rawItem: MediaItem) {
                         }
                     }
                 }
-                if (altsLoading) item {
+                if (altsLoading) item(key = "checking") {
                     Text("Checking other servers…", color = Tc.muted, style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(start = screenPad(), top = 8.dp))
                 }
             }
-            val seriesSources = listOf(item) + alts.filter { it.kind == Kind.SERIES }
+            val seriesSources = (listOf(item) + alts.filter { it.kind == Kind.SERIES }).distinctBy { it.key }
             if (isSeries && seriesSources.size > 1) {
-                item {
+                item(key = "srcTitle") {
                     Text("Source", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = screenPad(), top = 16.dp))
                 }
-                item {
+                item(key = "src") {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(seriesSources) { src ->
+                        items(seriesSources, key = { it.key }) { src ->
                             Chip(listOfNotNull(serverName(src.sourceId), src.quality, src.subtitle).joinToString(" · "), src.key == active.key) {
                                 active = src
                                 Store.updateTitlePrefs(item) { it.copy(source = src.sourceId) }
@@ -286,9 +299,13 @@ fun DetailScreen(rawItem: MediaItem) {
                         }
                     }
                 }
+                if (switching) item(key = "switching") {
+                    Text("Loading episodes from ${serverName(active.sourceId)}…", color = Tc.muted, style = MaterialTheme.typography.bodySmall,
+                        modifier = Modifier.padding(start = screenPad(), top = 4.dp))
+                }
             }
             if (d != null && d.seasons.isNotEmpty()) {
-                item {
+                item(key = "seasons") {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = screenPad(), vertical = 14.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
@@ -298,14 +315,14 @@ fun DetailScreen(rawItem: MediaItem) {
                 }
                 val season = d.seasons.getOrNull(seasonIdx)
                 if (season != null) {
-                    items(season.episodes.size) { ei ->
+                    items(season.episodes.size, key = { ei -> "ep/${active.key}/$seasonIdx/$ei" }) { ei ->
                         @Suppress("UNUSED_VARIABLE") val tick = Store.progressVersion.value
                         EpisodeRow(ei, season.episodes[ei].title, season.episodes[ei].playable.label, Store.progressOf(season.episodes[ei].playable.progressKey)) { playEpisode(seasonIdx, ei) }
                     }
                 }
             }
             if (d != null && d.seasons.isEmpty() && d.versions.isEmpty() && alts.isEmpty() && error == null) {
-                item { Message("No playable stream was found for this title on its server.") }
+                item(key = "none") { Message("No playable stream was found for this title on its server.") }
             }
         }
     }
