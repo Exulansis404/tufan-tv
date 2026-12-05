@@ -197,12 +197,15 @@ private fun Root() {
         if (!tv || !FocusMemory.wantContent) return@LaunchedEffect
         FocusMemory.wantContent = false
         val hasMemory = FocusMemory.last[screen] != null
-        for (i in 0 until 80) {
+        var settled = 0
+        for (i in 0 until 250) {
             kotlinx.coroutines.delay(if (i == 0) 60 else 100)
             val remembered = FocusMemory.last[screen]?.let { FocusMemory.live["$screen|$it"] }
             val t = remembered ?: if (!hasMemory || i > 8) (if (FocusMemory.entryAttached > 0) FocusMemory.entry else null) else null
             if (t != null && runCatching { t.requestFocus() }.isSuccess) return@LaunchedEffect
-            if (i > 30 && Startup.contentReady.value) break
+            // once the servers have answered (or content is in), give the screen 2 more seconds, then use the menu
+            if (Startup.contentReady.value || Catalog.checkedCount == Catalog.serverCount) settled++
+            if (settled > 20) break
         }
         runCatching { FocusMemory.rail.requestFocus() }
     }
