@@ -17,6 +17,7 @@ import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Info
@@ -161,7 +162,7 @@ fun HomeScreen() {
                     LazyRow(
                         contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(14.dp),
-                    ) { items(Store.history.take(15), key = { it.item.key }) { h -> ContinueCard(h) { Nav.resume(ctx, h) } } }
+                    ) { itemsIndexed(Store.history.take(15), key = { _, h -> h.item.key }) { i, h -> ContinueCard(h, entry = i == 0) { Nav.resume(ctx, h) } } }
                 }
             }
         }
@@ -183,7 +184,7 @@ fun HomeScreen() {
         if (newItems.size >= 3) item(key = "new") { ItemRow("New this week", newItems, onItem = { Nav.open(ctx, it) }) }
         extras.forEach { r -> item(key = "x" + r.title) { ItemRow(r.title, r.items, onItem = { Nav.open(ctx, it) }) } }
         listOf("m_latest", "s_latest", "m_hindi", "m_english", "m_south", "m_dubbed", "s_hindi", "m_bangla", "m_anim", "s_anime", "m_foreign")
-            .forEach { k -> item(key = k) { FeedRow(k) } }
+            .forEach { k -> item(key = k) { FeedRow(k, entry = k == "m_latest" && Store.history.isEmpty()) } }
     }
 }
 
@@ -219,7 +220,7 @@ private fun Hero(items: List<MediaItem>, loading: Boolean = false) {
             Text(meta, color = Tc.muted, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton("Watch", onClick = { Nav.open(ctx, item) }, icon = Icons.Filled.PlayArrow, primary = true, modifier = Modifier.tvEntry())
+                PillButton("Watch", onClick = { Nav.open(ctx, item) }, icon = Icons.Filled.PlayArrow, primary = true)
                 PillButton("More info", onClick = { Nav.open(ctx, item) }, icon = Icons.Filled.Info)
             }
             Spacer(Modifier.height(10.dp))

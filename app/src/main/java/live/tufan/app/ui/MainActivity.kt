@@ -206,7 +206,7 @@ private fun Root() {
                 val r = runCatching { t.requestFocus() }
                 // a request can be dropped if the target isn't laid out yet: check it really landed
                 kotlinx.coroutines.delay(80)
-                android.util.Log.d("TufanFocus", "try $i on $screen entry=${t === FocusMemory.entry} ok=${r.isSuccess} ${r.exceptionOrNull()?.message ?: ""} landed=${FocusMemory.contentHasFocus}")
+                if (i % 10 == 0 || FocusMemory.contentHasFocus) android.util.Log.d("TufanFocus", "try $i on $screen entry=${t === FocusMemory.entry} ok=${r.isSuccess} ${r.exceptionOrNull()?.message ?: ""} landed=${FocusMemory.contentHasFocus}")
                 if (FocusMemory.contentHasFocus) return@LaunchedEffect
             }
             // once content is in (or the servers turned out to be offline), give the screen a few seconds, then use the menu

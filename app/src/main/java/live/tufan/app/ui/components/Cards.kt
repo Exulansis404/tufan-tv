@@ -288,11 +288,11 @@ fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifi
 
 /** Wide card for "Continue watching". */
 @Composable
-fun ContinueCard(h: HistoryEntry, onClick: () -> Unit) {
+fun ContinueCard(h: HistoryEntry, entry: Boolean = false, onClick: () -> Unit) {
     val w = if (LocalIsTv.current) 260.dp else 220.dp
     val editing = Nav.editContinue.value
     Column(Modifier.width(w)) {
-        FocusCard({ if (editing) Store.removeHistory(h.item) else onClick() }, Modifier.fillMaxWidth().aspectRatio(16f / 9f), focusKey = "cw/" + h.item.key, onLongClick = {
+        FocusCard({ if (editing) Store.removeHistory(h.item) else onClick() }, Modifier.tvEntry(entry).fillMaxWidth().aspectRatio(16f / 9f), focusKey = "cw/" + h.item.key, onLongClick = {
             Nav.showMenu(
                 h.item.title,
                 "Remove from Continue watching" to { Store.removeHistory(h.item) },
