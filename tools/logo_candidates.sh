@@ -29,3 +29,4 @@ done
 # drop HTML error pages
 for f in $D/*; do file "$f" | grep -qi "html\|text" && rm -f "$f"; done
 ls -la $D
+# rerun
