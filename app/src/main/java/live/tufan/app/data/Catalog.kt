@@ -80,11 +80,14 @@ object Catalog {
     }
 
     fun refreshStatus(reset: Boolean = false) {
-        if (reset) status.clear()
-        all.forEach { s ->
-            scope.launch {
-                val ok = withTimeoutOrNull(6000) { Http.reachable(s.probeUrl) } ?: false
-                status[s.id] = ok
+        // the status map is UI state: only touch it from the main thread
+        scope.launch(Dispatchers.Main.immediate) {
+            if (reset) status.clear()
+            all.forEach { s ->
+                scope.launch {
+                    val ok = withTimeoutOrNull(6000) { Http.reachable(s.probeUrl) } ?: false
+                    kotlinx.coroutines.withContext(Dispatchers.Main) { status[s.id] = ok }
+                }
             }
         }
     }
