@@ -58,7 +58,13 @@ object ChannelGroups {
     }
 
     /** Normalized channel name used to merge the same channel from different providers. */
-    fun channelKey(name: String): String = name.lowercase()
-        .replace(Regex("""\b(hd|sd|live|tv|channel)\b"""), "")
-        .replace(Regex("""[^a-z0-9]"""), "")
+    fun channelKey(name: String): String {
+        val k = name.lowercase()
+            .replace(Regex("""\b(hd|sd|live|tv|channel)\b"""), "")
+            .replace(Regex("""[^a-z0-9]"""), "")
+        return KEY_ALIASES[k] ?: k
+    }
+
+    /** Same channel written differently by different servers ("Channel I" / "ChannelI"). */
+    private val KEY_ALIASES = mapOf("channeli" to "i")
 }
