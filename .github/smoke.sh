@@ -20,7 +20,7 @@ done
 for t in Home Movies Live Library Settings; do
   adb shell am force-stop live.tufan.app
   adb shell am start -W -n $A --es tab $t --ez forceTv true
-  sleep 12
+  sleep 18
   adb exec-out screencap -p > smoke/tv-$t.png
   adb shell input keyevent DPAD_RIGHT; sleep 1
   adb shell input keyevent DPAD_DOWN; sleep 1
@@ -39,7 +39,7 @@ sleep 10
 adb shell input keyevent DPAD_RIGHT; sleep 1
 adb exec-out screencap -p > smoke/tv-LiveDemo.png
 adb logcat -d > smoke/logcat.txt
-grep -E "TufanDiag|AndroidRuntime|FATAL" smoke/logcat.txt | head -300 > smoke/summary.txt
+grep -E "TufanDiag|TufanFocus|AndroidRuntime|FATAL" smoke/logcat.txt | head -300 > smoke/summary.txt
 cat smoke/summary.txt
 if grep -qE "FATAL EXCEPTION|TufanDiag: FAIL" smoke/logcat.txt; then
   echo "::error::App crashed or a self-test failed on the emulator"
