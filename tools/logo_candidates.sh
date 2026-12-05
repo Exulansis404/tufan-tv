@@ -4,8 +4,8 @@ set -x
 D=tools/logo_candidates; mkdir -p $D
 UA="Mozilla/5.0 (X11; Linux x86_64) TufanLogoFetcher/1.0"
 get() { curl -sSL --max-time 40 -A "$UA" -o "$D/$1" "$2" && file "$D/$1"; }
-# round 3: ATN Bangla, BanglaVision
-for t in "ATN_Bangla" "BanglaVision" "Banglavision"; do
+# round 4: Channel i, Maasranga
+for t in "Channel_i" "Maasranga_Television" "Maasranga"; do
   curl -sSL -A "$UA" "https://en.wikipedia.org/w/api.php?action=parse&page=$t&prop=wikitext&format=json&redirects=1" > /tmp/p.json
   f=$(python3 - <<'PY'
 import json,re
@@ -19,10 +19,10 @@ PY
   echo "$t -> $f"
   [ -n "$f" ] && get "infobox_$t.${f##*.}" "https://en.wikipedia.org/wiki/Special:FilePath/${f// /_}"
 done
-get iptv_atnbangla.png "https://i.imgur.com/K1HmMRz.png"
-get iptv_banglavision.png "https://i.imgur.com/nCWgp38.png"
-get tvlogos_atnbangla.png "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/bangladesh/atn-bangla-bd.png"
-get tvlogos_banglavision.png "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/bangladesh/bangla-vision-bd.png"
+get iptv_channeli.png "https://i.imgur.com/X0JJlOX.png"
+get iptv_maasranga.png "https://i.imgur.com/uVZJMed.png"
+get tvlogos_channeli.png "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/bangladesh/channel-i-bd.png"
+get tvlogos_maasranga.png "https://raw.githubusercontent.com/tv-logo/tv-logos/main/countries/bangladesh/maasranga-tv-bd.png"
 sudo apt-get install -y -qq librsvg2-bin >/dev/null 2>&1
 for f in $D/*.svg; do [ -f "$f" ] || continue
   if file "$f" | grep -qi "svg\|xml"; then rsvg-convert -w 512 "$f" -o "${f%.svg}.png" || true; fi
