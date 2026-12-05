@@ -339,6 +339,18 @@ fun SettingsScreen() {
             Column {
                 Text("Tufan ${BuildConfig.VERSION_NAME} · One app for every Tufan server. Works only on your ISP's network.",
                     color = Tc.muted, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.height(12.dp))
+            }
+        }
+        item {
+            val ctx = androidx.compose.ui.platform.LocalContext.current
+            // a focusable row, so it can be reached (and scrolled to) with the remote
+            SettingRow("Developed by a user: Rashed", "Contact: rashed@musician.org", Tc.accent, "Email") {
+                val mail = android.content.Intent(android.content.Intent.ACTION_SENDTO, android.net.Uri.parse("mailto:rashed@musician.org"))
+                    .putExtra(android.content.Intent.EXTRA_SUBJECT, "Tufan ${BuildConfig.VERSION_NAME}")
+                runCatching { ctx.startActivity(mail) }.onFailure {
+                    android.widget.Toast.makeText(ctx, "Contact: rashed@musician.org", android.widget.Toast.LENGTH_LONG).show()
+                }
             }
         }
     }
