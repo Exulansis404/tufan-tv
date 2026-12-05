@@ -221,7 +221,7 @@ private fun Root() {
             .onPreviewKeyEvent { ev ->
                 // Holding a direction on the remote fires ~20 repeats a second; pace them so lists
                 // glide at a steady speed instead of stuttering through half-finished animations.
-                if (!tv || ev.type != androidx.compose.ui.input.key.KeyEventType.KeyDown) return@onPreviewKeyEvent false
+                if (!tv || ev.nativeKeyEvent.action != android.view.KeyEvent.ACTION_DOWN) return@onPreviewKeyEvent false
                 val n = ev.nativeKeyEvent
                 val dir = n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_LEFT || n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_RIGHT ||
                     n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_UP || n.keyCode == android.view.KeyEvent.KEYCODE_DPAD_DOWN
