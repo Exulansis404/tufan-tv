@@ -7,6 +7,7 @@ SRC = 'tools/logos_raw'
 DST = 'app/src/main/assets/logos'
 SIZE = 256
 PAD = 0.10
+NO_HALO = {'gazi'}   # dark-red logos that read fine on the dark tiles
 os.makedirs(DST, exist_ok=True)
 
 def trim(im):
@@ -39,7 +40,7 @@ for f in sorted(glob.glob(SRC + '/*')):
     canvas = Image.new('RGBA', (SIZE, SIZE), (0, 0, 0, 0))
     pos = ((SIZE - im.width) // 2, (SIZE - im.height) // 2)
     lum = luminance_of_opaque(im)
-    if has_transparency(im) and lum < 85:
+    if has_transparency(im) and lum < 85 and key not in NO_HALO:
         # dark logo on transparent background: add a soft light halo so it reads on the dark UI
         a = Image.new('L', (SIZE, SIZE), 0); a.paste(im.split()[3], pos)
         halo = a.filter(ImageFilter.MaxFilter(9)).filter(ImageFilter.GaussianBlur(6)).point(lambda v: int(v * 0.75))
