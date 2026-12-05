@@ -110,7 +110,6 @@ fun FocusCard(
     }
     LaunchedEffect(focused) {
         onFocus?.invoke(focused)
-        if (tv) android.util.Log.d("TufanFocus", "card $focusKey focused=$focused on $screen")
         if (focused && tv) {
             FocusMemory.current = req
             if (focusKey != null) FocusMemory.last[screen] = focusKey

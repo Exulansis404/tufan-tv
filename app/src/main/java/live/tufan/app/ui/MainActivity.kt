@@ -225,7 +225,7 @@ private fun Root() {
                             enter = { FocusMemory.current ?: FocusMemory.target(screen) ?: androidx.compose.ui.focus.FocusRequester.Default }
                         }
                         .focusGroup()
-                        .onFocusChanged { FocusMemory.contentHasFocus = it.hasFocus; android.util.Log.d("TufanFocus", "content hasFocus=${it.hasFocus} isFocused=${it.isFocused}") }
+                        .onFocusChanged { FocusMemory.contentHasFocus = it.hasFocus }
                 ) { Content(tab, holder, screen) }
             }
             TvRail(tab)
@@ -288,7 +288,7 @@ private fun TvRail(selected: Tab) {
         Column(
             Modifier.width(width).fillMaxHeight()
                 .background(if (expanded) Color(0xFA101016) else Color(0xFF0E0E14))
-                .onFocusChanged { expanded = it.hasFocus; android.util.Log.d("TufanFocus", "rail hasFocus=${it.hasFocus}") }
+                .onFocusChanged { expanded = it.hasFocus }
                 .focusProperties { enter = { FocusMemory.rail } }
                 .focusGroup()
                 .padding(vertical = 24.dp, horizontal = 12.dp),
@@ -353,7 +353,7 @@ private fun StartupSplash() {
         visible, enter = androidx.compose.animation.fadeIn(), exit = androidx.compose.animation.fadeOut(androidx.compose.animation.core.tween(350)),
     ) {
         Box(
-            Modifier.fillMaxSize().background(Tc.bg).onFocusChanged { android.util.Log.d("TufanFocus", "splash focus=${it.hasFocus}") }
+            Modifier.fillMaxSize().background(Tc.bg)
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             contentAlignment = Alignment.Center,
         ) {

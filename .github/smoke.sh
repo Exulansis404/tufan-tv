@@ -16,7 +16,8 @@ for t in Movies Live Library Settings; do
   sleep 12
   adb exec-out screencap -p > smoke/phone-$t.png
 done
-# TV layout, driven with the D-pad like a remote
+# TV layout, driven with the D-pad like a remote (a key press first takes the emulator out of touch mode, as on a real TV)
+adb shell input keyevent DPAD_LEFT
 for t in Home Movies Live Library Settings; do
   adb shell am force-stop live.tufan.app
   adb shell am start -W -n $A --es tab $t --ez forceTv true

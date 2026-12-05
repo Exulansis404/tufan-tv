@@ -184,7 +184,7 @@ fun HomeScreen() {
         if (newItems.size >= 3) item(key = "new") { ItemRow("New this week", newItems, onItem = { Nav.open(ctx, it) }) }
         extras.forEach { r -> item(key = "x" + r.title) { ItemRow(r.title, r.items, onItem = { Nav.open(ctx, it) }) } }
         listOf("m_latest", "s_latest", "m_hindi", "m_english", "m_south", "m_dubbed", "s_hindi", "m_bangla", "m_anim", "s_anime", "m_foreign")
-            .forEach { k -> item(key = k) { FeedRow(k, entry = k == "m_latest" && Store.history.isEmpty()) } }
+            .forEach { k -> item(key = k) { FeedRow(k, entry = k == "m_latest" && Store.history.isEmpty() && hero.isEmpty()) } }
     }
 }
 
@@ -220,7 +220,7 @@ private fun Hero(items: List<MediaItem>, loading: Boolean = false) {
             Text(meta, color = Tc.muted, style = MaterialTheme.typography.bodyMedium)
             Spacer(Modifier.height(12.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-                PillButton("Watch", onClick = { Nav.open(ctx, item) }, icon = Icons.Filled.PlayArrow, primary = true)
+                PillButton("Watch", onClick = { Nav.open(ctx, item) }, icon = Icons.Filled.PlayArrow, primary = true, modifier = Modifier.tvEntry(Store.history.isEmpty()))
                 PillButton("More info", onClick = { Nav.open(ctx, item) }, icon = Icons.Filled.Info)
             }
             Spacer(Modifier.height(10.dp))
