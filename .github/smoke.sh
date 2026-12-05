@@ -31,6 +31,10 @@ adb exec-out screencap -p > smoke/tv-Home-browse.png
 for k in DPAD_DOWN DPAD_DOWN DPAD_UP; do adb shell input keyevent $k; sleep 0.6; done
 sleep 1
 adb exec-out screencap -p > smoke/tv-Home-browse2.png
+# frame timing while browsing up and down
+adb shell dumpsys gfxinfo live.tufan.app reset > /dev/null
+for k in DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_DOWN DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP DPAD_UP; do adb shell input keyevent $k; sleep 0.5; done
+adb shell dumpsys gfxinfo live.tufan.app | grep -E "Total frames|Janky|percentile|Slow|Frame deadline|Missed" | tee smoke/frames.txt
 for t in Home Movies Live Library Settings; do
   adb shell am force-stop live.tufan.app
   adb shell am start -W -n $A --es tab $t --ez forceTv true

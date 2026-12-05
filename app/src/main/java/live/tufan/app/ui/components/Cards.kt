@@ -223,7 +223,9 @@ fun Poster(item: MediaItem, modifier: Modifier = Modifier, wantBackdrop: Boolean
         }
     }
     Box(modifier.background(Tc.surface2)) {
-        Placeholder(item)
+        // the title/icon placeholder costs text layout on every card; only draw it when there's no picture
+        if (url == null || failed) Placeholder(item)
+        else Box(Modifier.fillMaxSize().background(placeholderColors[abs(item.title.hashCode()) % placeholderColors.size].copy(alpha = 0.35f)))
         if (url != null) {
             AsyncImage(
                 model = url, contentDescription = item.title, contentScale = ContentScale.Crop,

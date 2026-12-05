@@ -71,6 +71,8 @@ class RowFocus(private val save: (String) -> Unit) {
 
 val LocalRowFocus = staticCompositionLocalOf<RowFocus?> { null }
 
+private val rowMemory = HashMap<String, String>()
+
 /**
  * A horizontal row of tiles. On TV it glides with a fixed focus position and remembers its
  * selected tile; on phones it is a plain LazyRow.
@@ -89,8 +91,10 @@ fun TvRow(
         LazyRow(modifier, state = state, contentPadding = contentPadding, horizontalArrangement = Arrangement.spacedBy(spacing), content = content)
         return
     }
-    val saved = rememberSaveable { mutableStateOf<String?>(null) }
-    val row = remember { RowFocus { saved.value = it }.also { r -> saved.value?.let { r.last = it } } }
+    // remembered outside Compose state, so moving focus never triggers a recomposition
+    val screen = live.tufan.app.ui.LocalScreenKey.current
+    val memKey = "$screen|$firstKey"
+    val row = remember(memKey) { RowFocus { rowMemory[memKey] = it }.also { r -> rowMemory[memKey]?.let { r.last = it } } }
     val startPx = with(LocalDensity.current) { screenPad().toPx() }
     val spec = remember(startPx) { RowGlide(startPx) }
     Box(
