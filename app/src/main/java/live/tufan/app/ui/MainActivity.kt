@@ -381,7 +381,8 @@ private fun StartupSplash() {
         kotlinx.coroutines.delay(12_000); visible = false
     }
     val tabNow = Nav.tab.value
-    androidx.compose.runtime.LaunchedEffect(ready, checked, online, tabNow) {
+    val offline = Catalog.allOffline
+    androidx.compose.runtime.LaunchedEffect(ready, checked, online, tabNow, offline) {
         val contentTab = tabNow in setOf(Tab.Home, Tab.Movies, Tab.Series, Tab.Live) && Nav.stack.isEmpty()
         if (ready || Catalog.allOffline || Startup.demo || (checked == total && !contentTab)) {
             kotlinx.coroutines.delay(if (ready) 250 else 0); visible = false

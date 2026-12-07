@@ -99,7 +99,20 @@ object Catalog {
 
     /** Every server has been checked and none of the movie/TV servers answered: we're off the ISP network. */
     val allOffline: Boolean
-        get() = all.all { status[it.id] != null } && all.none { status[it.id] == true }
+        get() = (all.all { status[it.id] != null } && all.none { status[it.id] == true }) || nothingCame
+
+    // Some servers answer from anywhere (mobile data, other ISPs) but hand out nothing there.
+    // So besides "does it answer", count whether any list actually came back with titles or channels.
+    private val loadsDone = androidx.compose.runtime.mutableIntStateOf(0)
+    private val loadsWithContent = androidx.compose.runtime.mutableIntStateOf(0)
+    private val nothingCame: Boolean get() = loadsDone.intValue >= 4 && loadsWithContent.intValue == 0
+
+    fun reportLoad(hadContent: Boolean) {
+        scope.launch(Dispatchers.Main) {
+            loadsDone.intValue++
+            if (hadContent) loadsWithContent.intValue++
+        }
+    }
 
     /** How many servers have been checked / are online (for the start-up screen). */
     val checkedCount: Int get() = all.count { status[it.id] != null }
@@ -184,6 +197,7 @@ object Catalog {
                     items += it2
                 }
             }
+            Catalog.reportLoad(items.isNotEmpty())
             return items.toList()
           }
         }
@@ -316,12 +330,14 @@ object Catalog {
             )
         }.sortedWith(compareBy({ ChannelGroups.order.indexOf(it.group).let { i -> if (i < 0) 99 else i } }, { it.name.lowercase() }))
         if (out.isNotEmpty()) channelCache = System.currentTimeMillis() to out
+        reportLoad(out.isNotEmpty())
         return out
       }
     }
 
     /** Forget everything cached so lists are fetched fresh from the servers. */
     fun clearCaches() {
+        scope.launch(Dispatchers.Main) { loadsDone.intValue = 0; loadsWithContent.intValue = 0 }
         channelCache = null
         live.tufan.app.sources.DirIndex.clearCache()
         refreshStatus(reset = true)
