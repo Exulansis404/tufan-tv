@@ -262,8 +262,12 @@ fun posterWidth(): Dp = if (LocalIsTv.current) 138.dp else 112.dp
 
 @Composable
 fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp = posterWidth(), onFocus: ((Boolean) -> Unit)? = null, focusKey: String? = item.key, entry: Boolean = false) {
+    val onHome = LocalScreenKey.current == "Home"
     Column(modifier.width(width)) {
-        FocusCard(onClick, Modifier.tvEntry(entry).fillMaxWidth().aspectRatio(2f / 3f), onFocus = onFocus, focusKey = focusKey) { _ ->
+        FocusCard(onClick, Modifier.tvEntry(entry).fillMaxWidth().aspectRatio(2f / 3f), onFocus = { f ->
+            onFocus?.invoke(f)
+            if (f && onHome) HomeBackdrop.request(item)
+        }, focusKey = focusKey) { _ ->
             Poster(item, Modifier.fillMaxSize())
             val badge = item.quality ?: if (item.kind == Kind.SERIES) "SERIES" else null
             if (badge != null) {
@@ -494,11 +498,13 @@ fun PillButton(
     val bg = when {
         focused -> Color.White
         primary -> Tc.accent
-        else -> Tc.surface3
+        else -> Color.White.copy(alpha = 0.13f)
     }
     val fg = if (focused) Color.Black else Color.White
+    val lift = animateFloatAsState(if (focused) 1.05f else 1f, androidx.compose.animation.core.tween(150), label = "lift")
     Row(
         modifier
+            .graphicsLayer { scaleX = lift.value; scaleY = lift.value }
             .clip(RoundedCornerShape(50))
             .background(bg)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
@@ -540,4 +546,10 @@ fun Message(text: String, modifier: Modifier = Modifier) {
     Box(modifier.fillMaxWidth().padding(40.dp), contentAlignment = Alignment.Center) {
         Text(text, color = Tc.muted, style = MaterialTheme.typography.bodyLarge, textAlign = TextAlign.Center)
     }
+}
+
+/** The big picture behind Home on TV: the featured title, or the title you've stopped on. */
+object HomeBackdrop {
+    val requested = androidx.compose.runtime.mutableStateOf<MediaItem?>(null)
+    fun request(item: MediaItem) { requested.value = item }
 }

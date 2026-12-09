@@ -26,6 +26,9 @@ import androidx.compose.material.icons.filled.Refresh
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.foundation.layout.fillMaxHeight
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -165,15 +168,12 @@ fun HomeScreen() {
     }
 
     val isTv = LocalIsTv.current
+    Box(Modifier.fillMaxSize()) {
+    if (isTv) HomeBackdropView()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
         item { PhoneTopBar(onRefresh = { Feeds.clear() }) }
         item { live.tufan.app.ui.OfflineNotice() }
-        item { Hero(hero, loading = !heroDone && !Catalog.allOffline) }
-        if (isTv) item {
-            Row(Modifier.padding(start = screenPad(), top = 4.dp, bottom = 4.dp)) {
-                PillButton("Refresh", onClick = { Feeds.clear() }, icon = androidx.compose.material.icons.Icons.Filled.Refresh, small = true)
-            }
-        }
+        item { if (isTv) HeroTv(hero, loading = !heroDone && !Catalog.allOffline) else Hero(hero, loading = !heroDone && !Catalog.allOffline) }
         if (Store.history.isNotEmpty()) {
             item {
                 Column(Modifier.padding(vertical = 8.dp)) {
@@ -227,6 +227,75 @@ fun HomeScreen() {
             .forEach { k -> item(key = k) { FeedRow(k, entry = k == "m_latest" && Store.history.isEmpty() && hero.isEmpty()) } }
         if (newItems.size >= 3) item(key = "new") { ItemRow("New this week", newItems, onItem = { Nav.open(ctx, it) }) }
         extras.forEach { r -> item(key = "x" + r.title) { ItemRow(r.title, r.items, onItem = { Nav.open(ctx, it) }) } }
+    }
+    }
+}
+
+/**
+ * TV: the picture behind Home. It shows the featured title, and after you rest on a poster for a
+ * moment, that poster's backdrop, fading gently. It never moves or resizes anything on the page.
+ */
+@Composable
+private fun HomeBackdropView() {
+    val req = live.tufan.app.ui.components.HomeBackdrop.requested.value
+    var shown by remember { mutableStateOf(req) }
+    LaunchedEffect(req) {
+        if (shown == null) { shown = req; return@LaunchedEffect }
+        delay(650)
+        shown = req
+    }
+    Box(Modifier.fillMaxWidth().fillMaxHeight(0.72f)) {
+        Crossfade(shown, animationSpec = androidx.compose.animation.core.tween(450), label = "backdrop") { it2 ->
+            if (it2 != null) Poster(it2, Modifier.fillMaxSize(), wantBackdrop = true)
+        }
+        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Tc.bg, 0.38f to Tc.bg.copy(alpha = 0.82f), 0.75f to Color.Transparent)))
+        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Tc.bg)))
+    }
+}
+
+/** TV featured block: words and buttons only; the picture is the page's backdrop. */
+@Composable
+private fun HeroTv(items: List<MediaItem>, loading: Boolean) {
+    val ctx = LocalContext.current
+    if (items.isEmpty()) { Spacer(Modifier.height(if (loading) 300.dp else 24.dp)); return }
+    var index by remember { mutableStateOf(0) }
+    LaunchedEffect(items) { while (true) { delay(9000); index = (index + 1) % items.size } }
+    val item = items[index % items.size]
+    LaunchedEffect(item.key) { live.tufan.app.ui.components.HomeBackdrop.request(item) }
+    var plot by remember(item.key) { mutableStateOf<String?>(null) }
+    LaunchedEffect(item.key) {
+        plot = runCatching { live.tufan.app.data.Meta.lookup(item.title, item.year, item.kind, full = true)?.overview }.getOrNull()
+    }
+    Column(Modifier.height(300.dp).padding(start = screenPad(), top = 44.dp, end = screenPad()).widthIn(max = 470.dp)) {
+        Text("FEATURED", color = Color(0xFF8A8A98), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
+        Spacer(Modifier.height(8.dp))
+        Text(item.title, color = Color.White, fontSize = 38.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.height(10.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            val bits = listOfNotNull(item.year, if (item.kind == live.tufan.app.model.Kind.SERIES) "Series" else "Movie", item.subtitle)
+            Text(bits.joinToString("  •  "), color = Color(0xFFD0D0DA), fontSize = 13.sp)
+            item.quality?.let { q ->
+                Text(q, color = Color.White, fontSize = 11.sp, fontWeight = FontWeight.Bold,
+                    modifier = Modifier.background(Color.White.copy(alpha = 0.14f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
+            }
+        }
+        // fixed height for the plot, so the buttons never jump when it arrives
+        Box(Modifier.padding(top = 10.dp).height(40.dp)) {
+            if (plot != null) Text(plot!!, color = Color(0xFFB9B9C6), fontSize = 13.sp, lineHeight = 19.sp, maxLines = 2, overflow = TextOverflow.Ellipsis)
+        }
+        Spacer(Modifier.height(14.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+            PillButton("Play", onClick = { Nav.open(ctx, item) }, icon = Icons.Filled.PlayArrow, primary = true, modifier = Modifier.tvEntry(Store.history.isEmpty()))
+            PillButton("More info", onClick = { Nav.open(ctx, item) }, icon = Icons.Filled.Info)
+            PillButton("Refresh", onClick = { Feeds.clear() }, icon = Icons.Filled.Refresh)
+        }
+        Spacer(Modifier.height(12.dp))
+        Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+            items.indices.forEach { i ->
+                Box(Modifier.width(if (i == index % items.size) 18.dp else 6.dp).height(4.dp)
+                    .background(if (i == index % items.size) Color.White else Color.White.copy(alpha = 0.3f), RoundedCornerShape(2.dp)))
+            }
+        }
     }
 }
 

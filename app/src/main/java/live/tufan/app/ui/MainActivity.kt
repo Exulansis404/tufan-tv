@@ -53,6 +53,11 @@ import androidx.compose.runtime.saveable.rememberSaveableStateHolder
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.layout.offset
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.input.key.onPreviewKeyEvent
@@ -318,32 +323,30 @@ private fun Content(tab: Tab, holder: androidx.compose.runtime.saveable.Saveable
 private fun TvRail(selected: Tab) {
     var railFocused by remember { mutableStateOf(false) }
     val expanded = railFocused && !FocusMemory.restoring.value
-    val width by animateDpAsState(if (expanded) 210.dp else RailCollapsed, androidx.compose.animation.core.tween(180), label = "rail")
-    val scrim by androidx.compose.animation.core.animateFloatAsState(if (expanded) 1f else 0f, androidx.compose.animation.core.tween(180), label = "scrim")
-    Box(Modifier.fillMaxHeight()) {
-        if (scrim > 0f) Box(
-            Modifier.fillMaxHeight().width(560.dp)
-                .background(Brush.horizontalGradient(listOf(Color.Black.copy(alpha = 0.85f * scrim), Color.Transparent)))
-        )
+    val width by animateDpAsState(if (expanded) 236.dp else RailCollapsed, androidx.compose.animation.core.tween(200, easing = androidx.compose.animation.core.FastOutSlowInEasing), label = "rail")
+    val scrim by androidx.compose.animation.core.animateFloatAsState(if (expanded) 1f else 0f, androidx.compose.animation.core.tween(200), label = "scrim")
+    val liveOn = !live.tufan.app.ui.screens.Feeds.channels.isNullOrEmpty()
+    Box(if (scrim > 0f) Modifier.fillMaxSize() else Modifier.fillMaxHeight()) {
+        // the page dims behind the open menu; it never moves
+        if (scrim > 0f) Box(Modifier.fillMaxSize().background(Color(0xFF050508).copy(alpha = 0.62f * scrim)))
         Column(
             Modifier.width(width).fillMaxHeight()
-                .background(if (expanded) Color(0xFA101016) else Color(0xFF0E0E14))
+                .background(if (expanded) Color(0xFF0F0F15) else Color(0xFF0C0C11))
                 .onFocusChanged { railFocused = it.hasFocus }
                 .focusProperties { enter = { FocusMemory.usable(FocusMemory.rail) ?: androidx.compose.ui.focus.FocusRequester.Default } }
                 .focusGroup()
-                .padding(vertical = 24.dp, horizontal = 12.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(top = 24.dp, bottom = 20.dp, start = 12.dp, end = 12.dp),
+            verticalArrangement = Arrangement.spacedBy(4.dp),
         ) {
-            Box(Modifier.height(56.dp).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
+            Box(Modifier.height(48.dp).fillMaxWidth(), contentAlignment = Alignment.CenterStart) {
                 Image(
                     painterResource(if (expanded) R.drawable.logo_full else R.drawable.logo_mark), "Tufan",
-                    modifier = Modifier.height(if (expanded) 40.dp else 34.dp).padding(start = 6.dp),
+                    modifier = Modifier.height(if (expanded) 36.dp else 30.dp).padding(start = 8.dp),
                 )
             }
-            Spacer(Modifier.height(16.dp))
+            Spacer(Modifier.height(14.dp))
             Tab.entries.forEach { t ->
-                RailItem(t, t == selected, expanded)
-                if (t == Tab.Search) Spacer(Modifier.height(10.dp))
+                RailItem(t, t == selected, expanded, live = t == Tab.Live && liveOn)
                 if (t == Tab.Library) Spacer(Modifier.weight(1f))
             }
         }
@@ -351,24 +354,39 @@ private fun TvRail(selected: Tab) {
 }
 
 @Composable
-private fun RailItem(t: Tab, selected: Boolean, expanded: Boolean) {
+private fun RailItem(t: Tab, selected: Boolean, expanded: Boolean, live: Boolean) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
-    val bg = when { focused -> Color.White; selected -> Tc.surface2; else -> Color.Transparent }
-    val fg = when { focused -> Color.Black; selected -> Color.White; else -> Tc.muted }
-    Row(
-        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg)
-            .then(if (selected) Modifier.trackedFocus(FocusMemory.rail) else Modifier)
-            .clickable(interactionSource = interaction, indication = null) {
-                Nav.selectTab(t)
-                if (t == Tab.Search) Nav.searchFocus.value++
+    val fg = when { focused -> Color(0xFF0B0B10); selected -> Color.White; else -> Color(0xFF7A7A88) }
+    val lift = androidx.compose.animation.core.animateFloatAsState(if (focused) 1.04f else 1f, androidx.compose.animation.core.tween(150), label = "lift")
+    Box(Modifier.fillMaxWidth()) {
+        // the page you're on: a small red bar at the edge
+        if (selected) Box(Modifier.align(Alignment.CenterStart).offset(x = (-12).dp).width(4.dp).height(20.dp).background(Tc.accent, RoundedCornerShape(2.dp)))
+        Row(
+            Modifier.fillMaxWidth().height(44.dp)
+                .graphicsLayer { scaleX = lift.value; scaleY = lift.value }
+                .clip(RoundedCornerShape(13.dp)).background(if (focused) Color.White else Color.Transparent)
+                .then(if (selected) Modifier.trackedFocus(FocusMemory.rail) else Modifier)
+                .clickable(interactionSource = interaction, indication = null) {
+                    Nav.selectTab(t)
+                    if (t == Tab.Search) Nav.searchFocus.value++
+                }
+                .padding(horizontal = 15.dp),
+            verticalAlignment = Alignment.CenterVertically,
+        ) {
+            Box {
+                Icon(tabIcon(t), t.label, tint = fg, modifier = Modifier.size(22.dp))
+                if (live && !expanded) Box(Modifier.align(Alignment.TopEnd).offset(x = 3.dp, y = (-2).dp).size(7.dp).background(Tc.accent, CircleShape))
             }
-            .padding(horizontal = 14.dp, vertical = 11.dp),
-        verticalAlignment = Alignment.CenterVertically,
-    ) {
-        Icon(tabIcon(t), t.label, tint = if (selected && !focused) Tc.accent else fg, modifier = Modifier.size(22.dp))
-        if (expanded) {
-            Text(t.label, color = fg, style = MaterialTheme.typography.titleSmall, modifier = Modifier.padding(start = 14.dp), maxLines = 1)
+            if (expanded) {
+                Text(t.label, color = fg, fontSize = 15.sp, fontWeight = if (focused || selected) FontWeight.Bold else FontWeight.Medium,
+                    modifier = Modifier.padding(start = 16.dp), maxLines = 1)
+                if (live) {
+                    Spacer(Modifier.weight(1f))
+                    Text("LIVE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.Bold, letterSpacing = 0.5.sp,
+                        modifier = Modifier.background(Tc.accent, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 2.dp))
+                }
+            }
         }
     }
 }
