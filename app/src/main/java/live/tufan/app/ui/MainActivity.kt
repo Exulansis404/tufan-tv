@@ -304,7 +304,7 @@ private fun Content(tab: Tab, holder: androidx.compose.runtime.saveable.Saveable
                 Tab.Series -> SectionScreen(series = true)
                 Tab.Live -> LiveScreen()
                 Tab.Library -> LibraryScreen()
-                Tab.Search -> SearchScreen()
+                Tab.Search -> if (LocalIsTv.current) live.tufan.app.ui.screens.TvSearchScreen() else SearchScreen()
                 Tab.MyList -> MyListScreen()
                 Tab.Settings -> SettingsScreen()
             }
