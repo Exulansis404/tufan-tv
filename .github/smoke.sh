@@ -56,8 +56,26 @@ adb shell am start -W -n $A --es tab Live --ez demoChannels true --ez forceTv tr
 sleep 10
 adb shell input keyevent DPAD_RIGHT; sleep 1
 adb exec-out screencap -p > smoke/tv-LiveDemo.png
+# TV search: menu -> Search, type, leave the keyboard, pick a suggestion
+adb shell am force-stop live.tufan.app
+adb shell am start -W -n $A --es tab Home --ez forceTv true
+sleep 12
+adb shell input keyevent DPAD_LEFT; sleep 1
+for i in 1 2 3 4 5 6; do adb shell input keyevent DPAD_UP; sleep 0.4; done
+adb shell input keyevent DPAD_CENTER; sleep 2
+adb shell input text "aven"; sleep 4
+adb exec-out screencap -p > smoke/tv-Search-typing.png
+adb shell input keyevent BACK; sleep 1
+adb shell input keyevent DPAD_DOWN; sleep 1
+adb shell input keyevent DPAD_DOWN; sleep 1
+adb exec-out screencap -p > smoke/tv-Search-sugg.png
+adb shell input keyevent DPAD_CENTER; sleep 4
+adb exec-out screencap -p > smoke/tv-Search-picked.png
+adb shell input keyevent DPAD_DOWN; sleep 1
+adb shell input keyevent DPAD_DOWN; sleep 1
+adb exec-out screencap -p > smoke/tv-Search-after.png
 adb logcat -d > smoke/logcat.txt
-grep -E "TufanDiag|TufanFocus|AndroidRuntime|FATAL" smoke/logcat.txt | head -300 > smoke/summary.txt
+grep -E "TufanDiag|TufanFocus|AndroidRuntime|FATAL|^\s+at |Caused by" smoke/logcat.txt | head -300 > smoke/summary.txt
 cat smoke/summary.txt
 if grep -qE "FATAL EXCEPTION|TufanDiag: FAIL" smoke/logcat.txt; then
   echo "::error::App crashed or a self-test failed on the emulator"
