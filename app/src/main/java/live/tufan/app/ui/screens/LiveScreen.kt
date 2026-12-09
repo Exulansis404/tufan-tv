@@ -150,9 +150,9 @@ private fun LiveGuideTv(
         }
         Column(Modifier.weight(1f).fillMaxHeight().padding(top = 24.dp, end = 28.dp)) {
             Row(verticalAlignment = Alignment.Bottom) {
-                LivePreview(current, Modifier.width(300.dp).aspectRatio(16f / 9f))
+                LivePreview(current, Modifier.weight(0.46f).aspectRatio(16f / 9f))
                 Spacer(Modifier.width(20.dp))
-                Column(Modifier.padding(bottom = 4.dp)) {
+                Column(Modifier.weight(0.54f).padding(bottom = 4.dp)) {
                     if (current != null) {
                         Text(current.name, color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
                         Text(listOfNotNull(current.group, numbers[current.key]?.let { "Channel $it" }).joinToString(" · "),
