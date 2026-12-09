@@ -354,6 +354,14 @@ fun SettingsScreen() {
                 action = if (Store.startWithLastChannel.value) "Turn off" else "Turn on",
             ) { Store.setStartWithLastChannel(!Store.startWithLastChannel.value) }
         }
+        if (LocalIsTv.current) item {
+            SettingRow(
+                title = "Live preview in the Live TV guide",
+                sub = if (Store.livePreview.value) "On: the highlighted channel plays silently after a second" else "Off",
+                dot = if (Store.livePreview.value) Tc.green else Tc.faint,
+                action = if (Store.livePreview.value) "Turn off" else "Turn on",
+            ) { Store.setLivePreview(!Store.livePreview.value) }
+        }
 
         item { Header("Servers") }
         item {

@@ -133,6 +133,9 @@ class ExoEngine(private val ctx: Context) : PlayerEngine {
         else -> e.errorCodeName.removePrefix("ERROR_CODE_").replace('_', ' ').lowercase().replaceFirstChar { it.uppercase() }
     }
 
+    /** Silent playback, for the small live preview. */
+    fun setMuted(muted: Boolean) { player.volume = if (muted) 0f else 1f }
+
     override fun attach(container: FrameLayout) {
         val v = PlayerView(ctx).apply {
             useController = false

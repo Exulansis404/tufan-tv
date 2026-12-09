@@ -59,6 +59,10 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.animation.core.tween
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.foundation.border
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -1030,17 +1034,22 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         val interaction = remember { MutableInteractionSource() }
         val focused by interaction.collectIsFocusedAsState()
         LaunchedEffect(focused) { if (focused) lastInteraction = System.currentTimeMillis() }
+        val lift = animateFloatAsState(if (focused) 1.08f else 1f, tween(150), label = "lift")
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
             Box(
                 Modifier.then(if (focus != null) Modifier.focusRequester(focus) else Modifier)
+                    .graphicsLayer { scaleX = lift.value; scaleY = lift.value }
                     .clip(RoundedCornerShape(50))
-                    .background(if (focused) Color.White else Color.White.copy(alpha = if (big) 0.18f else 0.08f))
+                    .background(if (focused) Color.White else if (big) Color.White.copy(alpha = 0.16f) else Color.Transparent)
                     .clickable(interactionSource = interaction, indication = null) { lastInteraction = System.currentTimeMillis(); onClick() }
                     .padding(if (big) 14.dp else 10.dp),
             ) {
                 Icon(icon, label, tint = if (focused) Color.Black else Color.White, modifier = Modifier.size(if (big) 34.dp else 24.dp))
             }
-            if (focused && tv) Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall, modifier = Modifier.padding(top = 4.dp))
+            // a fixed-height label slot, so the row never shifts when a label appears
+            Box(Modifier.height(18.dp).padding(top = 4.dp)) {
+                if (focused && tv) Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
+            }
         }
     }
 
@@ -1155,7 +1164,10 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         val state = rememberLazyListState(initialFirstVisibleItemIndex = opts.indexOfFirst { it.selected }.coerceAtLeast(0))
         LaunchedEffect(p, opts.firstOrNull()?.label) { delay(100); runCatching { first.requestFocus() } }
         Column(
-            modifier.fillMaxHeight().width(if (tv) 360.dp else 300.dp).background(Color(0xF2101016)).padding(vertical = 24.dp)
+            modifier.padding(16.dp).fillMaxHeight().width(if (tv) 340.dp else 300.dp)
+                .clip(RoundedCornerShape(22.dp)).background(Color(0xF0101016))
+                .border(1.dp, Color.White.copy(alpha = 0.08f), RoundedCornerShape(22.dp))
+                .padding(vertical = 22.dp)
         ) {
             Text(heading, style = MaterialTheme.typography.titleLarge, color = Color.White, modifier = Modifier.padding(horizontal = 22.dp, vertical = 8.dp))
             if (opts.isEmpty()) Text("None available for this video", color = Tc.muted, modifier = Modifier.padding(22.dp))

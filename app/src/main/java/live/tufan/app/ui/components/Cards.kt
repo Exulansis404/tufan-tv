@@ -391,12 +391,12 @@ fun ChannelLogo(ch: Channel, modifier: Modifier = Modifier, focused: Boolean = f
 
 /** Square "glass" channel tile: logo on a semi-transparent panel, number + favourite star. */
 @Composable
-fun ChannelCard(ch: Channel, onClick: () -> Unit, modifier: Modifier = Modifier, number: Int? = null, focusKey: String? = "ch/" + ch.key, entry: Boolean = false) {
+fun ChannelCard(ch: Channel, onClick: () -> Unit, modifier: Modifier = Modifier, number: Int? = null, focusKey: String? = "ch/" + ch.key, entry: Boolean = false, onFocus: ((Boolean) -> Unit)? = null) {
     val w = if (LocalIsTv.current) 150.dp else 112.dp
     val accent = groupColor(ch.group)
     val fav = Store.favChannels.contains(ch.key)
     Column(modifier.width(w)) {
-        FocusCard(onClick, Modifier.tvEntry(entry).fillMaxWidth().aspectRatio(1f), shape = RoundedCornerShape(20.dp), focusKey = focusKey, onLongClick = {
+        FocusCard(onClick, Modifier.tvEntry(entry).fillMaxWidth().aspectRatio(1f), shape = RoundedCornerShape(20.dp), focusKey = focusKey, onFocus = onFocus, onLongClick = {
             Nav.showMenu(
                 ch.name,
                 (if (fav) "Remove from favourite channels" else "Add to favourite channels") to { Store.toggleFavChannel(ch.key) },

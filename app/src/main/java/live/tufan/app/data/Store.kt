@@ -31,6 +31,8 @@ object Store {
     val engine = mutableStateOf("auto")          // auto | exo | vlc
     /** Subtitle text size: 0 = normal, 1 = large, 2 = extra large */
     val subtitleSize = mutableStateOf(0)
+    /** TV Live guide: play a small, silent preview of the highlighted channel. */
+    val livePreview = mutableStateOf(true)
     val tmdbKey = mutableStateOf("")
     val hiddenSources = mutableStateListOf<String>()
     val favChannels = mutableStateListOf<String>()
@@ -45,6 +47,7 @@ object Store {
         prefs = ctx.getSharedPreferences("tufan", Context.MODE_PRIVATE)
         engine.value = prefs.getString("engine", "auto") ?: "auto"
         subtitleSize.value = prefs.getInt("subSize", 0)
+        livePreview.value = prefs.getBoolean("livePreview", true)
         recentSearches.clear()
         prefs.getString("recentSearches", null)?.split('\n')?.filter { it.isNotBlank() }?.let { recentSearches.addAll(it) }
         tmdbKey.value = (prefs.getString("tmdb", "") ?: "").ifBlank { live.tufan.app.BuildConfig.TMDB_KEY }
@@ -139,6 +142,10 @@ object Store {
     fun clearRecentSearches() {
         recentSearches.clear()
         prefs.edit().remove("recentSearches").apply()
+    }
+
+    fun setLivePreview(v: Boolean) {
+        livePreview.value = v; prefs.edit().putBoolean("livePreview", v).apply()
     }
 
     fun setSubtitleSize(v: Int) {

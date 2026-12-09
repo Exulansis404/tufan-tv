@@ -34,6 +34,8 @@ import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import live.tufan.app.ui.components.TvRow
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -265,10 +267,15 @@ fun DetailScreen(rawItem: MediaItem) {
             item(key = "space") { Spacer(Modifier.height(if (tv) 90.dp else 150.dp)) }
             item(key = "top") {
                 Row(Modifier.padding(horizontal = screenPad()), verticalAlignment = Alignment.Bottom) {
-                    Poster(shown, Modifier.width(if (tv) 190.dp else 112.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
-                    Spacer(Modifier.width(if (tv) 28.dp else 16.dp))
-                    Column(Modifier.weight(1f)) {
-                        Text(shown.title, style = if (tv) MaterialTheme.typography.displaySmall else MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                    if (!tv) {
+                        Poster(shown, Modifier.width(112.dp).aspectRatio(2f / 3f).clip(RoundedCornerShape(10.dp)))
+                        Spacer(Modifier.width(16.dp))
+                    }
+                    Column(Modifier.weight(1f).then(if (tv) Modifier.widthIn(max = 560.dp) else Modifier)) {
+                        if (tv) Text(if (isSeries) "SERIES" else "MOVIE", color = Color(0xFF8A8A98), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp,
+                            modifier = Modifier.padding(bottom = 6.dp))
+                        if (tv) Text(shown.title, color = Color.White, fontSize = 38.sp, lineHeight = 40.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis)
+                        else Text(shown.title, style = MaterialTheme.typography.headlineSmall, maxLines = 3, overflow = TextOverflow.Ellipsis)
                         Spacer(Modifier.height(6.dp))
                         Row(verticalAlignment = Alignment.CenterVertically) {
                             if (rating != null) {
@@ -283,8 +290,16 @@ fun DetailScreen(rawItem: MediaItem) {
                             Text(genres.joinToString("  •  "), color = Tc.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         }
                         if (tv) {
-                            Spacer(Modifier.height(16.dp))
-                            Buttons(d != null, isSeries, fav, ::mainPlay) { Store.toggleFavorite(shown); fav = Store.isFavorite(shown) }
+                            // fixed room for the plot (it can arrive a moment later) so the buttons never jump
+                            Box(Modifier.padding(top = 10.dp).height(58.dp)) {
+                                if (description != null) Text(description, color = Color(0xFFB9B9C6), fontSize = 13.sp, lineHeight = 19.sp, maxLines = 3, overflow = TextOverflow.Ellipsis)
+                            }
+                            Box(Modifier.height(18.dp)) {
+                                d?.cast?.let { c -> Text("Starring  $c", color = Tc.faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            }
+                            Spacer(Modifier.height(12.dp))
+                            val resume = isSeries && Store.history.any { it.item.key == item.key }
+                            Buttons(d != null, isSeries, fav, ::mainPlay, resume = resume) { Store.toggleFavorite(shown); fav = Store.isFavorite(shown) }
                         }
                     }
                 }
@@ -294,14 +309,14 @@ fun DetailScreen(rawItem: MediaItem) {
                     Buttons(d != null, isSeries, fav, ::mainPlay) { Store.toggleFavorite(shown); fav = Store.isFavorite(shown) }
                 }
             }
-            if (description != null) item(key = "desc") {
+            if (description != null && !tv) item(key = "desc") {
                 Text(
                     description, color = Tc.text.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyLarge,
                     modifier = Modifier.padding(horizontal = screenPad(), vertical = 12.dp).widthIn(max = 820.dp),
                     maxLines = 6, overflow = TextOverflow.Ellipsis,
                 )
             }
-            d?.cast?.let { c ->
+            if (!tv) d?.cast?.let { c ->
                 item(key = "cast") { Text("Starring: $c", color = Tc.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = screenPad()), maxLines = 2) }
             }
             if (d == null && error == null) item(key = "loading") { Loading() }
@@ -358,7 +373,21 @@ fun DetailScreen(rawItem: MediaItem) {
                     }
                 }
                 val season = d.seasons.getOrNull(seasonIdx)
-                if (season != null) {
+                if (season != null && tv) {
+                    item(key = "eprow/${active.key}/$seasonIdx") {
+                        @Suppress("UNUSED_VARIABLE") val tick = Store.progressVersion.value
+                        TvRow(
+                            firstKey = "ep/${active.key}/$seasonIdx/0",
+                            contentPadding = PaddingValues(horizontal = screenPad(), vertical = 14.dp), spacing = 18.dp,
+                        ) {
+                            items(season.episodes.size, key = { ei -> "ep/${active.key}/$seasonIdx/$ei" }) { ei ->
+                                val e = season.episodes[ei]
+                                EpisodeCard(ei, e.title, e.playable.label, Store.progressOf(e.playable.progressKey), shown,
+                                    focusKey = "ep/${active.key}/$seasonIdx/$ei") { playEpisode(seasonIdx, ei) }
+                            }
+                        }
+                    }
+                } else if (season != null) {
                     items(season.episodes.size, key = { ei -> "ep/${active.key}/$seasonIdx/$ei" }) { ei ->
                         @Suppress("UNUSED_VARIABLE") val tick = Store.progressVersion.value
                         EpisodeRow(ei, season.episodes[ei].title, season.episodes[ei].playable.label, Store.progressOf(season.episodes[ei].playable.progressKey)) { playEpisode(seasonIdx, ei) }
@@ -373,11 +402,11 @@ fun DetailScreen(rawItem: MediaItem) {
 }
 
 @Composable
-private fun Buttons(ready: Boolean, series: Boolean, fav: Boolean, onPlay: () -> Unit, onFav: () -> Unit) {
+private fun Buttons(ready: Boolean, series: Boolean, fav: Boolean, onPlay: () -> Unit, resume: Boolean = false, onFav: () -> Unit) {
     val ctx = LocalContext.current
     val tv = LocalIsTv.current
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PillButton(if (!ready) "Loading…" else if (series) "Play" else "Watch now", onClick = onPlay, icon = Icons.Filled.PlayArrow, primary = true, modifier = Modifier.tvEntry())
+        PillButton(if (!ready) "Loading…" else if (resume) "Resume" else if (series) "Play" else "Watch now", onClick = onPlay, icon = Icons.Filled.PlayArrow, primary = true, modifier = Modifier.tvEntry())
         PillButton(if (fav) "In My List" else "My List", onClick = onFav, icon = if (fav) Icons.Filled.Check else Icons.Filled.Add)
         if (!tv && ready) PillButton("TV", onClick = {
             val devs = live.tufan.app.data.CastLink.devices.toList()
@@ -437,5 +466,26 @@ private fun EpisodeRow(index: Int, title: String, sub: String?, progress: Float,
         }
         if (progress >= 1f) Icon(Icons.Filled.CheckCircle, "Watched", tint = Tc.green)
         else Icon(Icons.Filled.PlayArrow, null, tint = if (focused) Color.Black else Tc.muted)
+    }
+}
+
+/** TV episode tile: a wide card with the episode number, a ✓ once watched, and a progress line. */
+@Composable
+private fun EpisodeCard(index: Int, title: String, sub: String?, progress: Float, show: MediaItem, focusKey: String, onClick: () -> Unit) {
+    Column(Modifier.width(220.dp)) {
+        live.tufan.app.ui.components.FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = RoundedCornerShape(14.dp), focusKey = focusKey) { _ ->
+            Poster(show, Modifier.fillMaxSize(), wantBackdrop = true)
+            Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+            Text("E${index + 1}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
+                modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
+            if (progress >= 1f) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).background(Color.Black.copy(alpha = 0.6f), androidx.compose.foundation.shape.CircleShape),
+                contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, "Watched", tint = Color.White, modifier = Modifier.size(15.dp)) }
+            if (progress in 0.01f..0.99f) Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 9.dp).fillMaxWidth().height(4.dp)
+                .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(2.dp))) {
+                Box(Modifier.fillMaxWidth(progress).height(4.dp).background(Tc.accent, RoundedCornerShape(2.dp)))
+            }
+        }
+        Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
+        if (sub != null) Text(sub, color = Color(0xFF8A8A98), fontSize = 11.sp, maxLines = 1)
     }
 }
