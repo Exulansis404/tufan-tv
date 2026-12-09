@@ -237,6 +237,31 @@ object Catalog {
         }
     }
 
+    /**
+     * Titles and channels the app already knows that match what's typed: names starting with it
+     * first, then names with a word starting with it.
+     */
+    fun suggest(typed: String, limit: Int = 8): List<String> {
+        val q = typed.trim().lowercase()
+        if (q.length < 2) return emptyList()
+        val names = LinkedHashSet<String>()
+        synchronized(alternates) { alternates.values.forEach { m -> m.values.firstOrNull()?.let { names += it.title } } }
+        channelCache?.second?.forEach { names += it.name }
+        Store.history.forEach { names += it.item.title }
+        Store.favorites.forEach { names += it.title }
+        fun rank(n: String): Int {
+            val l = n.lowercase()
+            return when {
+                l.startsWith(q) -> 0
+                l.split(' ', '-', ':', '.').any { it.startsWith(q) } -> 1
+                else -> 9
+            }
+        }
+        return names.asSequence().map { it to rank(it) }.filter { it.second < 9 }
+            .sortedWith(compareBy({ it.second }, { it.first.length }))
+            .map { it.first }.distinctBy { it.lowercase() }.take(limit).toList()
+    }
+
     fun remember(item: MediaItem) {
         if (item.kind != Kind.MOVIE && item.kind != Kind.SERIES) return
         val k = item.kind.name + ":" + Names.titleKey(item.title)

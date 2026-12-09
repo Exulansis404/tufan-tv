@@ -825,7 +825,6 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                 KeyEvent.KEYCODE_DPAD_CENTER, KeyEvent.KEYCODE_ENTER, KeyEvent.KEYCODE_NUMPAD_ENTER -> {
                     when {
                         nextVisible() -> { saveProgress(finished = true); playQueue(queueIndex.value + 1, false) }
-                        introVisible() -> { introDismissed.value = true; seekBy(85_000) }
                         else -> togglePlay()
                     }
                     return true
@@ -1045,15 +1044,11 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         }
     }
 
-    private fun introVisible(): Boolean =
-        !live.value && req.channels == null && req.queue.size > 1 && !introDismissed.value &&
-            pos.value in 15_000..240_000 && dur.value > 600_000
-
     private fun nextVisible(): Boolean =
         !live.value && req.channels == null && queueIndex.value + 1 < req.queue.size && !nextDismissed.value &&
             dur.value > 300_000 && (dur.value - pos.value) in 1..40_000
 
-    /** "Skip intro" early in an episode and "Up next" near the end. */
+    /** "Up next" near the end of an episode. */
     @Composable
     private fun EpisodeHelpers(modifier: Modifier) {
         if (live.value || req.channels != null || error.value != null) return
@@ -1061,9 +1056,6 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         val p = pos.value; val d = dur.value
         val remaining = d - p
         Column(modifier.padding(end = 28.dp, bottom = if (controls.value) 150.dp else 36.dp), horizontalAlignment = Alignment.End) {
-            if (introVisible()) {
-                TextBtn(if (tv && !controls.value) "OK  ⏭  Skip intro" else "Skip intro ⏭") { introDismissed.value = true; seekBy(85_000) }
-            }
             if (nextVisible()) {
                 Column(
                     Modifier.background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(14.dp)).padding(16.dp)

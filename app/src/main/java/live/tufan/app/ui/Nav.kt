@@ -56,6 +56,11 @@ object Nav {
     fun screenKey(): String = stack.lastOrNull()?.toString() ?: tab.value.name
     fun selectTab(t: Tab) { stack.clear(); tab.value = t; editContinue.value = false }
 
+    /** Bumped when Search is chosen from the menu: the search box takes the cursor and the keyboard opens. */
+    val searchFocus = mutableStateOf(0)
+    /** Bumped by the remote's microphone/search button: Search opens listening. */
+    val voiceRequest = mutableStateOf(0)
+
     /** Opens whatever the user picked from a list. */
     fun open(ctx: Context, item: MediaItem) {
         when (item.kind) {

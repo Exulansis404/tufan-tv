@@ -26,6 +26,8 @@ object Store {
 
     val favorites = mutableStateListOf<MediaItem>()
     val history = mutableStateListOf<HistoryEntry>()
+    /** Last searches, newest first. */
+    val recentSearches = mutableStateListOf<String>()
     val engine = mutableStateOf("auto")          // auto | exo | vlc
     /** Subtitle text size: 0 = normal, 1 = large, 2 = extra large */
     val subtitleSize = mutableStateOf(0)
@@ -43,6 +45,8 @@ object Store {
         prefs = ctx.getSharedPreferences("tufan", Context.MODE_PRIVATE)
         engine.value = prefs.getString("engine", "auto") ?: "auto"
         subtitleSize.value = prefs.getInt("subSize", 0)
+        recentSearches.clear()
+        prefs.getString("recentSearches", null)?.split('\n')?.filter { it.isNotBlank() }?.let { recentSearches.addAll(it) }
         tmdbKey.value = (prefs.getString("tmdb", "") ?: "").ifBlank { live.tufan.app.BuildConfig.TMDB_KEY }
         runCatching {
             val a = JSONArray(prefs.getString("fav", "[]"))
@@ -121,6 +125,20 @@ object Store {
 
     fun setEngine(v: String) {
         engine.value = v; prefs.edit().putString("engine", v).apply()
+    }
+
+    fun addRecentSearch(q: String) {
+        val t = q.trim()
+        if (t.length < 2) return
+        recentSearches.removeAll { it.equals(t, ignoreCase = true) }
+        recentSearches.add(0, t)
+        while (recentSearches.size > 8) recentSearches.removeAt(recentSearches.size - 1)
+        prefs.edit().putString("recentSearches", recentSearches.joinToString("\n")).apply()
+    }
+
+    fun clearRecentSearches() {
+        recentSearches.clear()
+        prefs.edit().remove("recentSearches").apply()
     }
 
     fun setSubtitleSize(v: Int) {

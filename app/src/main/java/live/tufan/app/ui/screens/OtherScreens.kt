@@ -61,6 +61,7 @@ import live.tufan.app.data.Catalog
 import live.tufan.app.data.Store
 import live.tufan.app.model.Kind
 import live.tufan.app.model.MediaItem
+import live.tufan.app.data.Meta
 import live.tufan.app.ui.Nav
 import live.tufan.app.ui.PhoneTopBar
 import live.tufan.app.ui.components.ChannelCard
@@ -79,6 +80,8 @@ import live.tufan.app.ui.theme.Tc
 
 private var lastQuery = ""
 private var lastResult: Catalog.SearchResult? = null
+private var handledSearchFocus = 0
+private var handledVoice = 0
 
 @Composable
 fun SearchScreen() {
@@ -105,6 +108,26 @@ fun SearchScreen() {
     }
     LaunchedEffect(Unit) { if (!tv && result == null) runCatching { focus.requestFocus() } }
 
+    // Suggestions as you type: titles the app already has first, then well-known titles from IMDb.
+    var suggestions by remember { mutableStateOf<List<String>>(emptyList()) }
+    var picked by remember { mutableStateOf<String?>(null) }
+    LaunchedEffect(query) {
+        val q = query.trim()
+        if (q.length < 2 || q == picked) { suggestions = emptyList(); return@LaunchedEffect }
+        delay(180)
+        val local = Catalog.suggest(q, 8)
+        suggestions = local
+        val web = Meta.suggestTitles(q)
+        suggestions = (local + web).distinctBy { it.lowercase() }.filterNot { it.equals(q, true) }.take(10)
+    }
+    fun pick(s: String) {
+        picked = s; query = s; suggestions = emptyList()
+        kb?.hide()
+        Store.addRecentSearch(s)
+        run(s, debounce = false)
+    }
+    fun openResult(m: MediaItem) { Store.addRecentSearch(query); Nav.open(ctx, m) }
+
     // Voice search (remote / phone microphone)
     val voiceIntent = remember {
         android.content.Intent(android.speech.RecognizerIntent.ACTION_RECOGNIZE_SPEECH)
@@ -116,7 +139,25 @@ fun SearchScreen() {
         androidx.activity.result.contract.ActivityResultContracts.StartActivityForResult()
     ) { r ->
         val text = r.data?.getStringArrayListExtra(android.speech.RecognizerIntent.EXTRA_RESULTS)?.firstOrNull()
-        if (!text.isNullOrBlank()) { query = text; run(text, debounce = false) }
+        if (!text.isNullOrBlank()) pick(text)
+    }
+    // Search chosen from the TV menu: straight to typing.  Remote mic button: straight to listening.
+    LaunchedEffect(Nav.searchFocus.value) {
+        val v = Nav.searchFocus.value
+        if (tv && v > handledSearchFocus) {
+            handledSearchFocus = v
+            delay(150)
+            runCatching { focus.requestFocus() }
+            kb?.show()
+        }
+    }
+    LaunchedEffect(Nav.voiceRequest.value) {
+        val v = Nav.voiceRequest.value
+        if (v > handledVoice) {
+            handledVoice = v
+            if (canVoice) { delay(150); runCatching { voice.launch(voiceIntent) } }
+            else { delay(150); runCatching { focus.requestFocus() }; kb?.show() }
+        }
     }
     val micIcon: (@Composable () -> Unit)? = if (canVoice) {
         {
@@ -139,7 +180,7 @@ fun SearchScreen() {
                 Spacer(Modifier.height(10.dp))
                 OutlinedTextField(
                     value = query,
-                    onValueChange = { query = it; run(it, debounce = true) },
+                    onValueChange = { query = it; if (it != picked) picked = null; run(it, debounce = true) },
                     modifier = Modifier.fillMaxWidth().widthIn(max = 720.dp).focusRequester(focus),
                     placeholder = { Text("Movies, series, channels…", color = Tc.muted) },
                     leadingIcon = { Icon(Icons.Filled.Search, null, tint = Tc.muted) },
@@ -147,13 +188,36 @@ fun SearchScreen() {
                     singleLine = true,
                     shape = RoundedCornerShape(14.dp),
                     keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
-                    keyboardActions = KeyboardActions(onSearch = { kb?.hide(); run(query, debounce = false) }),
+                    keyboardActions = KeyboardActions(onSearch = { kb?.hide(); picked = query; suggestions = emptyList(); Store.addRecentSearch(query); run(query, debounce = false) }),
                     colors = OutlinedTextFieldDefaults.colors(
                         focusedBorderColor = Tc.accent, unfocusedBorderColor = Tc.surface3,
                         focusedContainerColor = Tc.surface, unfocusedContainerColor = Tc.surface,
                         cursorColor = Tc.accent,
                     ),
                 )
+            }
+        }
+        if (suggestions.isNotEmpty()) item(key = "sugg") {
+            Column(Modifier.padding(bottom = 6.dp)) {
+                Text("Suggestions", color = Tc.muted, style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = screenPad()))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) { items(suggestions, key = { it }) { sg -> Chip(sg, false) { pick(sg) } } }
+            }
+        }
+        if (query.isBlank() && Store.recentSearches.isNotEmpty()) item(key = "recent") {
+            Column(Modifier.padding(bottom = 6.dp)) {
+                Text("Recent searches", color = Tc.muted, style = MaterialTheme.typography.labelLarge,
+                    modifier = Modifier.padding(horizontal = screenPad()))
+                LazyRow(
+                    contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                ) {
+                    items(Store.recentSearches.toList(), key = { "r/$it" }) { rq -> Chip("🕘  $rq", false) { pick(rq) } }
+                    item(key = "clear") { Chip("✕  Clear", false) { Store.clearRecentSearches() } }
+                }
             }
         }
         if (loading) item { Loading() }
@@ -170,19 +234,19 @@ fun SearchScreen() {
             }
             val movies = r.titles.filter { it.kind == Kind.MOVIE }
             val series = r.titles.filter { it.kind == Kind.SERIES }
-            if (movies.isNotEmpty()) item { ItemRow("Movies", movies, onItem = { Nav.open(ctx, it) }) }
-            if (series.isNotEmpty()) item { ItemRow("Series", series, onItem = { Nav.open(ctx, it) }) }
+            if (movies.isNotEmpty()) item { ItemRow("Movies", movies, onItem = { openResult(it) }) }
+            if (series.isNotEmpty()) item { ItemRow("Series", series, onItem = { openResult(it) }) }
             if (r.files.isNotEmpty()) {
                 item { SectionTitle("In the library") }
-                items(r.files, key = { it.key }) { f -> FileResult(f) { Nav.open(ctx, f) } }
+                items(r.files, key = { it.key }) { f -> FileResult(f) { openResult(f) } }
             }
         }
-        if (r == null && !loading) item {
+        if (r == null && !loading && Store.recentSearches.isEmpty() && suggestions.isEmpty()) item {
             Column(Modifier.padding(horizontal = screenPad(), vertical = 12.dp)) {
                 Text("Try", color = Tc.muted, style = MaterialTheme.typography.labelLarge)
                 Spacer(Modifier.height(8.dp))
                 Row(Modifier.horizontalScroll(androidx.compose.foundation.rememberScrollState()), horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                    listOf("Avatar", "Pushpa", "Money Heist", "T Sports", "Jawan").forEach { s -> Chip(s, false) { query = s; run(s, false) } }
+                    listOf("Avatar", "Pushpa", "Money Heist", "T Sports", "Jawan").forEach { s -> Chip(s, false) { pick(s) } }
                 }
             }
         }

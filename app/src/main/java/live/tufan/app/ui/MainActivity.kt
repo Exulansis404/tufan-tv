@@ -127,8 +127,10 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun dispatchKeyEvent(event: android.view.KeyEvent): Boolean {
-        if (event.action == android.view.KeyEvent.ACTION_UP && event.keyCode == android.view.KeyEvent.KEYCODE_SEARCH) {
-            Nav.selectTab(Tab.Search); return true
+        val k = event.keyCode
+        if (k == android.view.KeyEvent.KEYCODE_SEARCH || k == android.view.KeyEvent.KEYCODE_VOICE_ASSIST) {
+            if (event.action == android.view.KeyEvent.ACTION_UP) { Nav.selectTab(Tab.Search); Nav.voiceRequest.value++ }
+            return true
         }
         return super.dispatchKeyEvent(event)
     }
@@ -357,7 +359,10 @@ private fun RailItem(t: Tab, selected: Boolean, expanded: Boolean) {
     Row(
         Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp)).background(bg)
             .then(if (selected) Modifier.trackedFocus(FocusMemory.rail) else Modifier)
-            .clickable(interactionSource = interaction, indication = null) { Nav.selectTab(t) }
+            .clickable(interactionSource = interaction, indication = null) {
+                Nav.selectTab(t)
+                if (t == Tab.Search) Nav.searchFocus.value++
+            }
             .padding(horizontal = 14.dp, vertical = 11.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
