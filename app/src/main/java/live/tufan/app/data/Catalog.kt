@@ -161,11 +161,15 @@ object Catalog {
         private val parts = def.parts.map { Part(it.first, it.second) }
         private val seen = Deduper()
         private val mutex = Mutex()
-        val items = mutableListOf<MediaItem>()
+        val items = java.util.concurrent.CopyOnWriteArrayList<MediaItem>()
         val hasMore: Boolean get() = parts.any { !it.done && Catalog.usable(it.sourceId) }
 
         /** Loads the next page. With [onlyIfEmpty], returns what's there if a page is already loaded. */
-        suspend fun loadMore(onlyIfEmpty: Boolean = false): List<MediaItem> {
+        // all parsing and merging happens off the main thread, so the screen never freezes while a list loads
+        suspend fun loadMore(onlyIfEmpty: Boolean = false): List<MediaItem> =
+            kotlinx.coroutines.withContext(Dispatchers.Default) { loadMoreImpl(onlyIfEmpty) }
+
+        private suspend fun loadMoreImpl(onlyIfEmpty: Boolean): List<MediaItem> {
           Catalog.awaitChecked()
           mutex.withLock {
             if (onlyIfEmpty && items.isNotEmpty()) return items.toList()
@@ -243,7 +247,7 @@ object Catalog {
      */
     fun suggest(typed: String, limit: Int = 8): List<String> {
         val q = typed.trim().lowercase()
-        if (q.length < 2) return emptyList()
+        if (q.isEmpty()) return emptyList()
         val names = LinkedHashSet<String>()
         synchronized(alternates) { alternates.values.forEach { m -> m.values.firstOrNull()?.let { names += it.title } } }
         channelCache?.second?.forEach { names += it.name }
@@ -269,7 +273,7 @@ object Catalog {
     }
 
     /** Same title on other servers: from what has been seen plus a quick search. */
-    suspend fun alternatesFor(item: MediaItem): List<MediaItem> = coroutineScope {
+    suspend fun alternatesFor(item: MediaItem): List<MediaItem> = kotlinx.coroutines.withContext(Dispatchers.Default) {
         val key = item.kind.name + ":" + Names.titleKey(item.title)
         val keyNoYear = Names.titleKey(item.title)
         val found = LinkedHashMap<String, MediaItem>()
@@ -287,7 +291,7 @@ object Catalog {
 
     // ------------------------------------------------------------- home
 
-    suspend fun homeExtras(): List<Row> = coroutineScope {
+    suspend fun homeExtras(): List<Row> = kotlinx.coroutines.withContext(Dispatchers.Default) {
         awaitChecked()
         listOf(circle, haat).filter { usable(it.id) }.map { s ->
             async { withTimeoutOrNull(12000) { runCatching { s.homeRows() }.getOrNull() } ?: emptyList() }
@@ -298,7 +302,7 @@ object Catalog {
 
     data class SearchResult(val titles: List<MediaItem>, val files: List<MediaItem>, val channels: List<Channel>)
 
-    suspend fun search(query: String): SearchResult = coroutineScope {
+    suspend fun search(query: String): SearchResult = kotlinx.coroutines.withContext(Dispatchers.Default) {
         awaitChecked()
         val q = query.trim()
         val chJob = async { runCatching { channels() }.getOrDefault(emptyList()) }
@@ -308,13 +312,18 @@ object Catalog {
         val fileJob = async { if (usable(files.id)) withTimeoutOrNull(12000) { runCatching { files.search(q) }.getOrNull() } ?: emptyList() else emptyList() }
         val lists = jobs.awaitAll()
         val merged = LinkedHashMap<String, MediaItem>()
-        val maxLen = lists.maxOfOrNull { it.size } ?: 0
+        val byTitle = HashMap<String, MutableList<String>>()   // title key -> merged keys, so merging stays fast with big lists
+        val maxLen = minOf(lists.maxOfOrNull { it.size } ?: 0, 80)
         for (i in 0 until maxLen) for (l in lists) {
             val it2 = normalize(l.getOrNull(i) ?: continue)
             remember(it2)
             val tk = it2.kind.name + ":" + Names.titleKey(it2.title)
-            val existingKey = merged.keys.firstOrNull { k -> k.substringBeforeLast('#') == tk && yearsMatch(merged[k]?.year, it2.year) }
-            if (existingKey == null) merged[tk + "#" + (it2.year ?: "")] = it2
+            val existingKey = byTitle[tk]?.firstOrNull { k -> yearsMatch(merged[k]?.year, it2.year) }
+            if (existingKey == null) {
+                val nk = tk + "#" + (it2.year ?: "")
+                if (nk !in merged) byTitle.getOrPut(tk) { ArrayList() } += nk
+                merged[nk] = it2
+            }
             else {
                 val ex = merged[existingKey]!!
                 if (ex.poster == null && it2.poster != null) merged[existingKey] = it2.copy(year = it2.year ?: ex.year)
@@ -334,7 +343,10 @@ object Catalog {
     private var channelCache: Pair<Long, List<Channel>>? = null
     private val chLock = Mutex()
 
-    suspend fun channels(force: Boolean = false): List<Channel> {
+    suspend fun channels(force: Boolean = false): List<Channel> =
+        kotlinx.coroutines.withContext(Dispatchers.Default) { channelsImpl(force) }
+
+    private suspend fun channelsImpl(force: Boolean): List<Channel> {
       chLock.withLock {
         channelCache?.let { (t, v) -> if (!force && System.currentTimeMillis() - t < 15 * 60_000 && v.isNotEmpty()) return v }
         awaitChecked()
@@ -374,9 +386,9 @@ object Catalog {
 
     // ------------------------------------------------------- details
 
-    suspend fun detail(item: MediaItem): Detail {
-        val s = source(item.sourceId) ?: return Detail(item)
-        return s.detail(item)
+    suspend fun detail(item: MediaItem): Detail = kotlinx.coroutines.withContext(Dispatchers.Default) {
+        val s = source(item.sourceId) ?: return@withContext Detail(item)
+        s.detail(item)
     }
 
     suspend fun resolve(p: Playable): Playable {

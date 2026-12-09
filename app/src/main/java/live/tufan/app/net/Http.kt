@@ -127,11 +127,15 @@ object Http {
         }
     }
 
-    suspend fun json(url: String, headers: Map<String, String> = emptyMap()): JSONObject =
-        JSONObject(get(url, headers))
+    suspend fun json(url: String, headers: Map<String, String> = emptyMap()): JSONObject {
+        val text = get(url, headers)
+        return kotlinx.coroutines.withContext(Dispatchers.Default) { JSONObject(text) }
+    }
 
-    suspend fun jsonArray(url: String, headers: Map<String, String> = emptyMap()): JSONArray =
-        JSONArray(get(url, headers))
+    suspend fun jsonArray(url: String, headers: Map<String, String> = emptyMap()): JSONArray {
+        val text = get(url, headers)
+        return kotlinx.coroutines.withContext(Dispatchers.Default) { JSONArray(text) }
+    }
 
     /** True if the host answers at all (any HTTP status) within a short timeout. */
     /** Very short limits so an unreachable server is detected within ~3 seconds. */

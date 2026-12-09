@@ -117,9 +117,10 @@ fun TvSearchScreen() {
     fun run(q: String, debounce: Boolean) {
         job?.cancel()
         tvLastQuery = q
-        if (q.trim().length < 2) { result = null; tvLastResult = null; loading = false; return }
+        if (q.isBlank()) { result = null; tvLastResult = null; loading = false; return }
         job = scope.launch {
-            if (debounce) delay(450)
+            // a short pause so quick key presses become one search; the search itself runs off the main thread
+            if (debounce) delay(320)
             loading = true
             val r = runCatching { Catalog.search(q) }.getOrNull()
             result = r; tvLastResult = r
@@ -136,9 +137,9 @@ fun TvSearchScreen() {
 
     LaunchedEffect(query) {
         val q = query.trim()
-        if (q.length < 2 || q == picked) { suggestions = emptyList(); return@LaunchedEffect }
-        delay(160)
-        val local = Catalog.suggest(q, 6)
+        if (q.isEmpty() || q == picked) { suggestions = emptyList(); return@LaunchedEffect }
+        delay(120)
+        val local = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Default) { Catalog.suggest(q, 6) }
         suggestions = local
         val web = Meta.suggestTitles(q)
         suggestions = (local + web).distinctBy { it.lowercase() }.filterNot { it.equals(q, true) }.take(6)
@@ -257,8 +258,8 @@ fun TvSearchScreen() {
                         item(key = "none") { Message("No results for “$query”.") }
                     val movies = r.titles.filter { it.kind == Kind.MOVIE }
                     val series = r.titles.filter { it.kind == Kind.SERIES }
-                    if (movies.isNotEmpty()) item(key = "movies") { ItemRow("Movies", movies, onItem = { openResult(it) }) }
-                    if (series.isNotEmpty()) item(key = "series") { ItemRow("Series", series, onItem = { openResult(it) }) }
+                    if (movies.isNotEmpty()) item(key = "movies") { ItemRow("Movies", movies.take(30), onItem = { openResult(it) }) }
+                    if (series.isNotEmpty()) item(key = "series") { ItemRow("Series", series.take(30), onItem = { openResult(it) }) }
                     if (r.channels.isNotEmpty()) item(key = "channels") {
                         Column {
                             SectionTitle("Channels")

@@ -182,7 +182,7 @@ object Meta {
     /** Well-known titles starting with what's typed (IMDb's own suggestions), for search-as-you-type. */
     suspend fun suggestTitles(typed: String): List<String> {
         val q = typed.lowercase().replace(Regex("""[^a-z0-9 ]"""), " ").trim().replace(Regex("""\s+"""), " ")
-        if (q.length < 2) return emptyList()
+        if (q.isEmpty()) return emptyList()
         return runCatching {
             val d = Http.json("https://v3.sg.media-imdb.com/suggestion/${q.first()}/${Urls.encode(q)}.json").optJSONArray("d")
                 ?: return emptyList()

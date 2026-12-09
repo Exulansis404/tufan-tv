@@ -97,7 +97,7 @@ fun SearchScreen() {
 
     fun run(q: String, debounce: Boolean) {
         job?.cancel()
-        if (q.trim().length < 2) { result = null; loading = false; return }
+        if (q.isBlank()) { result = null; loading = false; return }
         job = scope.launch {
             if (debounce) delay(650)
             loading = true
@@ -113,7 +113,7 @@ fun SearchScreen() {
     var picked by remember { mutableStateOf<String?>(null) }
     LaunchedEffect(query) {
         val q = query.trim()
-        if (q.length < 2 || q == picked) { suggestions = emptyList(); return@LaunchedEffect }
+        if (q.isEmpty() || q == picked) { suggestions = emptyList(); return@LaunchedEffect }
         delay(180)
         val local = Catalog.suggest(q, 8)
         suggestions = local
