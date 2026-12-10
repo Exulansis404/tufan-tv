@@ -123,10 +123,29 @@ object Nav {
 
     fun resume(ctx: Context, h: HistoryEntry) {
         val url = h.playUrl
-        if (url != null && url.startsWith("http")) {
-            playItem(ctx, h.item, listOf(Playable(h.episodeLabel ?: h.item.title, url, sourceId = h.item.sourceId)), episodeLabels = listOfNotNull(h.episodeLabel))
-        } else open(ctx, h.item)
+        if (url == null || !url.startsWith("http")) { open(ctx, h.item); return }
+        val single = { playItem(ctx, h.item, listOf(Playable(h.episodeLabel ?: h.item.title, url, sourceId = h.item.sourceId)), episodeLabels = listOfNotNull(h.episodeLabel)) }
+        if (h.item.kind != live.tufan.app.model.Kind.SERIES) { single(); return }
+        // A series: load its season so the player knows what comes next (Next episode, Up next).
+        resumeScope.launch {
+            val d = kotlinx.coroutines.withTimeoutOrNull(4000) { runCatching { live.tufan.app.data.Catalog.detail(h.item) }.getOrNull() }
+            var found = false
+            d?.seasons?.forEachIndexed { si, season ->
+                if (found) return@forEachIndexed
+                val ei = season.episodes.indexOfFirst { it.playable.url == url }
+                if (ei >= 0) {
+                    found = true
+                    val sn = live.tufan.app.util.Names.seasonNumber(season.name) ?: (si + 1)
+                    playItem(
+                        ctx, h.item, season.episodes.map { it.playable }, ei, season.episodes.map { "${season.name} · ${it.title}" },
+                        episodeNums = season.episodes.mapIndexed { i, e -> sn to (e.number ?: live.tufan.app.util.Names.episodeNumber(e.title) ?: (i + 1)) },
+                    )
+                }
+            }
+            if (!found) single()
+        }
     }
+    private val resumeScope = kotlinx.coroutines.MainScope()
 }
 
 /** Key of the screen a composable belongs to (see [FocusMemory]). */

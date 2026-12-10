@@ -59,6 +59,8 @@ import androidx.compose.material3.Slider
 import androidx.compose.material3.SliderDefaults
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.sp
 import androidx.compose.animation.core.tween
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.ui.graphics.graphicsLayer
@@ -813,6 +815,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
             KeyEvent.KEYCODE_BACK -> {
                 when {
                     panel.value != Panel.NONE -> { panel.value = Panel.NONE; showControls(); return true }
+                    !controls.value && nextVisible() -> { nextDismissed.value = true; return true }
                     controls.value && playing.value && error.value == null -> { controls.value = false; return true }
                 }
             }
@@ -962,7 +965,10 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                     CtlButton(if (playing.value) Icons.Filled.Pause else Icons.Filled.PlayArrow, if (playing.value) "Pause" else "Play", big = true, focus = playFocus) { togglePlay() }
                     if (isLive) CtlButton(Icons.Filled.SkipNext, "Next channel") { playChannel(channelIndex.value + 1) }
                     else CtlButton(Icons.Filled.Forward10, "Forward 10s") { seekBy(10_000) }
-                    if (!isLive && queueIndex.value + 1 < req.queue.size) CtlButton(Icons.Filled.SkipNext, "Next episode") { saveProgress(); playQueue(queueIndex.value + 1, false) }
+                    if (!isLive && queueIndex.value + 1 < req.queue.size) {
+                        Spacer(Modifier.width(6.dp))
+                        NextPill { saveProgress(finished = true); playQueue(queueIndex.value + 1, false) }
+                    }
                     Spacer(Modifier.weight(1f))
                     if (isLive) CtlButton(Icons.Filled.List, "Channels") { panel.value = Panel.CHANNELS }
                     else if (req.queue.size > 1) CtlButton(Icons.Filled.List, "Episodes") { panel.value = Panel.EPISODES }
@@ -1053,34 +1059,87 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         }
     }
 
-    private fun nextVisible(): Boolean =
-        !live.value && req.channels == null && queueIndex.value + 1 < req.queue.size && !nextDismissed.value &&
-            dur.value > 300_000 && (dur.value - pos.value) in 1..40_000
+    /** The end of an episode (credits): the last 4% of it, at least the last 40 seconds. */
+    private fun nextVisible(): Boolean {
+        if (live.value || req.channels != null || queueIndex.value + 1 >= req.queue.size || nextDismissed.value) return false
+        val d = dur.value
+        if (d <= 300_000) return false
+        val window = maxOf(40_000L, d * 4 / 100)
+        return (d - pos.value) in 1..window
+    }
+
+    /** "⏭ Next episode" in the controls, with what comes next written beside it. */
+    @Composable
+    private fun NextPill(onClick: () -> Unit) {
+        val interaction = remember { MutableInteractionSource() }
+        val focused by interaction.collectIsFocusedAsState()
+        LaunchedEffect(focused) { if (focused) lastInteraction = System.currentTimeMillis() }
+        val lift = animateFloatAsState(if (focused) 1.05f else 1f, tween(150), label = "lift")
+        Column {
+            Row(
+                Modifier.graphicsLayer { scaleX = lift.value; scaleY = lift.value }
+                    .clip(RoundedCornerShape(50)).background(if (focused) Color.White else Color.White.copy(alpha = 0.14f))
+                    .clickable(interactionSource = interaction, indication = null) { lastInteraction = System.currentTimeMillis(); onClick() }
+                    .padding(start = 14.dp, end = 18.dp, top = 11.dp, bottom = 11.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Icon(Icons.Filled.SkipNext, null, tint = if (focused) Color.Black else Color.White, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Next episode", color = if (focused) Color.Black else Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+            }
+            Box(Modifier.height(18.dp).padding(top = 4.dp, start = 4.dp)) {
+                req.labels?.getOrNull(queueIndex.value + 1)?.let { Text("Up next: $it", color = Tc.muted, style = MaterialTheme.typography.labelSmall, maxLines = 1) }
+            }
+        }
+    }
 
     /** "Up next" near the end of an episode. */
     @Composable
     private fun EpisodeHelpers(modifier: Modifier) {
         if (live.value || req.channels != null || error.value != null) return
         if (req.queue.size <= 1) return
-        val p = pos.value; val d = dur.value
-        val remaining = d - p
-        Column(modifier.padding(end = 28.dp, bottom = if (controls.value) 150.dp else 36.dp), horizontalAlignment = Alignment.End) {
-            if (nextVisible()) {
-                Column(
-                    Modifier.background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(14.dp)).padding(16.dp)
-                ) {
-                    Text("Up next", color = Tc.muted, style = MaterialTheme.typography.labelMedium)
-                    Text(
-                        req.labels?.getOrNull(queueIndex.value + 1) ?: "Episode ${queueIndex.value + 2}",
-                        color = Color.White, style = MaterialTheme.typography.titleMedium, maxLines = 1, overflow = TextOverflow.Ellipsis,
-                    )
-                    Text("Starts in ${remaining / 1000}s" + if (tv && !controls.value) " · press OK to play now" else "", color = Tc.muted, style = MaterialTheme.typography.bodySmall)
-                    Spacer(Modifier.height(10.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        TextBtn("Play now") { saveProgress(finished = true); playQueue(queueIndex.value + 1, false) }
-                        TextBtn("Hide") { nextDismissed.value = true }
+        val show = nextVisible()
+        // counts down from 10 once the card appears, then starts the next episode by itself
+        var left by remember(queueIndex.value) { mutableStateOf(10) }
+        LaunchedEffect(show, queueIndex.value) {
+            if (!show) { left = 10; return@LaunchedEffect }
+            left = 10
+            while (left > 0) { delay(1000); if (!nextVisible()) return@LaunchedEffect; left-- }
+            if (nextVisible()) { saveProgress(finished = true); playQueue(queueIndex.value + 1, false) }
+        }
+        androidx.compose.animation.AnimatedVisibility(
+            show, modifier = modifier.padding(end = 32.dp, bottom = if (controls.value) 170.dp else 36.dp),
+            enter = androidx.compose.animation.slideInHorizontally { it / 3 } + androidx.compose.animation.fadeIn(),
+            exit = androidx.compose.animation.fadeOut(),
+        ) {
+            val label = req.labels?.getOrNull(queueIndex.value + 1) ?: "Episode ${queueIndex.value + 2}"
+            Column(
+                Modifier.width(330.dp).clip(RoundedCornerShape(20.dp)).background(Color(0xF2101016))
+                    .border(1.dp, Color.White.copy(alpha = 0.1f), RoundedCornerShape(20.dp)).padding(18.dp)
+            ) {
+                Text("UP NEXT", color = Tc.muted, fontSize = 11.sp, fontWeight = FontWeight.Bold, letterSpacing = 1.sp)
+                Text(label, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 2, overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(top = 4.dp))
+                Spacer(Modifier.height(14.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    // "Play now" fills up as the seconds pass
+                    Box(
+                        Modifier.clip(RoundedCornerShape(50)).background(Color.White)
+                            .clickable { saveProgress(finished = true); playQueue(queueIndex.value + 1, false) }
+                    ) {
+                        Box(Modifier.matchParentSize().fillMaxWidth().background(Color.Transparent)) {
+                            Box(Modifier.fillMaxHeight().fillMaxWidth((10 - left) / 10f).background(Tc.accent.copy(alpha = 0.25f)))
+                        }
+                        Row(Modifier.padding(horizontal = 16.dp, vertical = 10.dp), verticalAlignment = Alignment.CenterVertically) {
+                            Icon(Icons.Filled.PlayArrow, null, tint = Color.Black, modifier = Modifier.size(18.dp))
+                            Spacer(Modifier.width(6.dp))
+                            Text("Play now · $left", color = Color.Black, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+                        }
                     }
+                    TextBtn("Watch credits") { nextDismissed.value = true }
                 }
+                Text(if (tv && !controls.value) "OK to play now · Back to watch the credits" else "Starts by itself in $left s",
+                    color = Tc.faint, fontSize = 11.sp, modifier = Modifier.padding(top = 10.dp))
             }
         }
     }
