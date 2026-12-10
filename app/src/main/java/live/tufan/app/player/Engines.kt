@@ -72,15 +72,23 @@ class ExoEngine(private val ctx: Context) : PlayerEngine {
     private var view: PlayerView? = null
     private var checkedAudio = false
 
+    private val meter = androidx.media3.exoplayer.upstream.DefaultBandwidthMeter.Builder(ctx).build()
+
+    /** How fast the server is sending, in bits per second (an estimate). */
+    fun speedBps(): Long = meter.bitrateEstimate
+
     private val player: ExoPlayer = run {
         val ds = OkHttpDataSource.Factory(Http.media).setUserAgent(Http.UA)
         val renderers = DefaultRenderersFactory(ctx)
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
+        // A bigger cushion: keep loading ahead (up to 2 minutes) so a short slowdown on the server
+        // doesn't stop the picture, and after a stall, wait for 6 s in hand so it doesn't stop again right away.
         val load = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(15_000, 60_000, 1_500, 3_000)
+            .setBufferDurationsMs(50_000, 120_000, 2_000, 6_000)
             .build()
         ExoPlayer.Builder(ctx, renderers)
+            .setBandwidthMeter(meter)
             .setMediaSourceFactory(DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(ctx, ds)))
             .setLoadControl(load)
             .build().apply {
@@ -299,6 +307,8 @@ class VlcEngine(private val ctx: Context) : PlayerEngine {
         val media = Media(libVlc, Uri.parse(Urls.safe(p.url)))
         media.setHWDecoderEnabled(true, false)
         media.addOption(":http-user-agent=${Http.UA}")
+        // files (not live): read further ahead, so a slow moment on the server doesn't stop the picture
+        if (!p.live) { media.addOption(":network-caching=8000"); media.addOption(":file-caching=5000") }
         if (startMs > 0) media.addOption(":start-time=${startMs / 1000.0}")
         mp.media = media
         media.release()

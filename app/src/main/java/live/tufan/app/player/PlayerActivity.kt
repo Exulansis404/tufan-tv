@@ -883,7 +883,22 @@ class PlayerActivity : ComponentActivity(), EngineListener {
             AndroidView(factory = { container }, modifier = Modifier.fillMaxSize())
 
             if (buffering.value && err == null) {
-                CircularProgressIndicator(color = Tc.accent, strokeWidth = 3.dp, modifier = Modifier.align(Alignment.Center).size(54.dp))
+                Column(Modifier.align(Alignment.Center), horizontalAlignment = Alignment.CenterHorizontally) {
+                    CircularProgressIndicator(color = Tc.accent, strokeWidth = 3.dp, modifier = Modifier.size(54.dp))
+                    // after a couple of seconds, show how fast the server is sending, so it's clear where a stall comes from
+                    var secs by remember { mutableStateOf(0) }
+                    LaunchedEffect(Unit) { while (true) { delay(1000); secs++ } }
+                    val bps = (engine as? ExoEngine)?.speedBps() ?: 0L
+                    if (secs >= 2 && bps > 0 && startedOk) {
+                        val mbs = bps / 8.0 / 1_000_000
+                        Text(
+                            "Loading from ${serverLabel.value ?: "the server"} · " + String.format(java.util.Locale.US, "%.1f MB/s", mbs) +
+                                if (mbs < 1.0) "\nThe server is slow right now" else "",
+                            color = Color.White, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
+                            modifier = Modifier.padding(top = 12.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
+                        )
+                    }
+                }
             }
 
             AnimatedVisibility(showing || err != null, enter = fadeIn(), exit = fadeOut(), modifier = Modifier.fillMaxSize()) {
