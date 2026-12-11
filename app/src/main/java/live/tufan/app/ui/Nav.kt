@@ -129,20 +129,52 @@ object Nav {
         // A series: load its season so the player knows what comes next (Next episode, Up next).
         resumeScope.launch {
             val d = kotlinx.coroutines.withTimeoutOrNull(4000) { runCatching { live.tufan.app.data.Catalog.detail(h.item) }.getOrNull() }
-            var found = false
-            d?.seasons?.forEachIndexed { si, season ->
-                if (found) return@forEachIndexed
-                val ei = season.episodes.indexOfFirst { it.playable.url == url }
-                if (ei >= 0) {
-                    found = true
-                    val sn = live.tufan.app.util.Names.seasonNumber(season.name) ?: (si + 1)
-                    playItem(
-                        ctx, h.item, season.episodes.map { it.playable }, ei, season.episodes.map { "${season.name} · ${it.title}" },
-                        episodeNums = season.episodes.mapIndexed { i, e -> sn to (e.number ?: live.tufan.app.util.Names.episodeNumber(e.title) ?: (i + 1)) },
-                    )
-                }
+            val at = d?.let { findEpisode(it, url) }
+            // caught up: play the episode that came out since, or open the title page if there's none yet
+            val target = if (h.caughtUp) at?.let { nextEpisode(d, it) } else at
+            if (target == null || d == null) {
+                if (h.caughtUp) open(ctx, h.item) else single()
+                return@launch
             }
-            if (!found) single()
+            val (si, ei) = target
+            val season = d.seasons[si]
+            val sn = live.tufan.app.util.Names.seasonNumber(season.name) ?: (si + 1)
+            playItem(
+                ctx, h.item, season.episodes.map { it.playable }, ei, season.episodes.map { "${season.name} · ${it.title}" },
+                episodeNums = season.episodes.mapIndexed { i, e -> sn to (e.number ?: live.tufan.app.util.Names.episodeNumber(e.title) ?: (i + 1)) },
+            )
+        }
+    }
+
+    /** Season and episode index of the episode with this stream URL. */
+    fun findEpisode(d: live.tufan.app.model.Detail, url: String): Pair<Int, Int>? {
+        d.seasons.forEachIndexed { si, season ->
+            val ei = season.episodes.indexOfFirst { it.playable.url == url }
+            if (ei >= 0) return si to ei
+        }
+        return null
+    }
+
+    /** The episode after [at]: the next one in its season, or the first of the next season. */
+    fun nextEpisode(d: live.tufan.app.model.Detail, at: Pair<Int, Int>): Pair<Int, Int>? {
+        val (si, ei) = at
+        if (ei + 1 < d.seasons[si].episodes.size) return si to ei + 1
+        if (si + 1 < d.seasons.size && d.seasons[si + 1].episodes.isNotEmpty()) return si + 1 to 0
+        return null
+    }
+
+    /** Looks (once per app start) whether caught-up series in Continue watching have a new episode out. */
+    private val checkedNew = HashSet<String>()
+    fun checkNewEpisodes() {
+        val todo = live.tufan.app.data.Store.history.take(15).filter { it.caughtUp && it.playUrl != null && checkedNew.add(it.item.key) }
+        if (todo.isEmpty()) return
+        resumeScope.launch {
+            kotlinx.coroutines.delay(3000) // after Home has loaded
+            for (h in todo) {
+                val d = kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { live.tufan.app.data.Catalog.detail(h.item) }.getOrNull() } ?: continue
+                val at = findEpisode(d, h.playUrl!!) ?: continue
+                if (nextEpisode(d, at) != null) live.tufan.app.data.Store.newEpisode[h.item.key] = true
+            }
         }
     }
     private val resumeScope = kotlinx.coroutines.MainScope()

@@ -46,6 +46,8 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.async
 import kotlinx.coroutines.awaitAll
 import live.tufan.app.data.Catalog
+import live.tufan.app.data.HomeCache
+import androidx.compose.ui.focus.onFocusChanged
 import live.tufan.app.data.Channel
 import live.tufan.app.data.Store
 import live.tufan.app.model.MediaItem
@@ -113,16 +115,35 @@ fun FeedRow(key: String, titleOverride: String? = null, entry: Boolean = false) 
     val ctx = LocalContext.current
     val gen = Nav.generation.value
     val pager = remember(key, gen) { Feeds.pager(key) } ?: return
+    // what the row shows: the fresh list, or (until it arrives) the same row from the last visit
     var items by remember(key, gen) { mutableStateOf(pager.items.toList()) }
+    var fresh by remember(key, gen) { mutableStateOf<List<MediaItem>?>(pager.items.toList().ifEmpty { null }) }
     var loading by remember(key, gen) { mutableStateOf(items.isEmpty()) }
-    LaunchedEffect(key, gen) {
-        if (items.isEmpty()) items = runCatching { pager.loadMore(onlyIfEmpty = true) }.getOrDefault(emptyList())
-        loading = false
-        if (items.isNotEmpty()) live.tufan.app.ui.Startup.contentReady.value = true
+    var rowFocused by remember { mutableStateOf(false) }
+    val online = Catalog.onlineCount > 0 && !Catalog.allOffline
+    LaunchedEffect(key, gen, online) {
+        // the saved row appears as soon as a server answers (so we know we're on the right network)
+        if (online && items.isEmpty()) {
+            val cached = HomeCache.get(key)
+            if (cached.isNotEmpty()) { items = cached; live.tufan.app.ui.Startup.contentReady.value = true }
+        }
     }
+    LaunchedEffect(key, gen) {
+        val got = runCatching { pager.loadMore(onlyIfEmpty = true) }.getOrDefault(emptyList())
+        loading = false
+        if (got.isNotEmpty()) {
+            fresh = got
+            HomeCache.put(key, got)
+            live.tufan.app.ui.Startup.contentReady.value = true
+        }
+    }
+    // swap in the fresh list only while you're not on this row, so nothing moves under the highlight
+    LaunchedEffect(fresh, rowFocused) { fresh?.let { if (!rowFocused && it !== items) items = it } }
     val title = titleOverride ?: pager.def.title
-    if (loading && !Catalog.allOffline) SkeletonRow(title)
-    else ItemRow(title, items.take(30), onItem = { Nav.open(ctx, it) }, onMore = { Nav.push(Dest.Grid(key)) }, entry = entry)
+    if (items.isEmpty() && loading && !Catalog.allOffline) SkeletonRow(title)
+    else Box(Modifier.onFocusChanged { rowFocused = it.hasFocus }) {
+        ItemRow(title, items.take(30), onItem = { Nav.open(ctx, it) }, onMore = { Nav.push(Dest.Grid(key)) }, entry = entry)
+    }
 }
 
 @Composable
@@ -159,13 +180,21 @@ fun HomeScreen() {
         }
     }
     var heroDone by remember { mutableStateOf(false) }
+    val online = Catalog.onlineCount > 0 && !Catalog.allOffline
+    LaunchedEffect(online) {
+        // the featured titles from the last visit, until today's arrive
+        if (online && hero.isEmpty()) HomeCache.get("__hero").takeIf { it.isNotEmpty() }?.let { hero = it; heroDone = true }
+    }
     LaunchedEffect(extras) {
         val fromExtras = extras.flatMap { it.items }.distinctBy { it.key }.take(8)
-        hero = fromExtras.ifEmpty {
+        val got = fromExtras.ifEmpty {
             Feeds.pager("m_latest")?.let { p -> runCatching { p.loadMore(onlyIfEmpty = true) }.getOrDefault(emptyList()).take(8) } ?: emptyList()
         }
+        if (got.isNotEmpty() || hero.isEmpty()) hero = got
+        if (fromExtras.isNotEmpty()) HomeCache.put("__hero", fromExtras)
         heroDone = true
     }
+    LaunchedEffect(Store.history.size) { Nav.checkNewEpisodes() }
 
     val isTv = LocalIsTv.current
     Box(Modifier.fillMaxSize()) {

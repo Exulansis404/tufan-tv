@@ -311,12 +311,36 @@ fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifi
 fun ContinueCard(h: HistoryEntry, entry: Boolean = false, onClick: () -> Unit) {
     val w = if (LocalIsTv.current) 260.dp else 220.dp
     val editing = Nav.editContinue.value
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    val screen = LocalScreenKey.current
+    val series = h.item.kind == Kind.SERIES
+    val fresh = Store.newEpisode[h.item.key] == true
+    // Removing the highlighted card: hand the highlight to its neighbour first, so it never falls into the side menu.
+    val remove = remove@{ markWatched: Boolean ->
+        val list = Store.history.take(15)
+        val i = list.indexOfFirst { it.item.key == h.item.key }
+        val nb = list.getOrNull(i + 1) ?: list.getOrNull(i - 1)
+        val nbReq = nb?.let { FocusMemory.usable(FocusMemory.live["$screen|cw/" + it.item.key]) }
+        if (nbReq != null) {
+            runCatching { nbReq.requestFocus() }
+            FocusMemory.last[screen] = "cw/" + nb.item.key
+        } else {
+            // last card in the row: go to the row below
+            FocusMemory.usable(FocusMemory.live["$screen|cw/" + h.item.key])?.let { me ->
+                runCatching { me.requestFocus(); fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+            }
+        }
+        Store.removeHistory(h.item)
+        if (markWatched && !series) Store.markItemWatched(h.item)
+        Unit
+    }
     Column(Modifier.width(w)) {
-        FocusCard({ if (editing) Store.removeHistory(h.item) else onClick() }, Modifier.tvEntry(entry).fillMaxWidth().aspectRatio(16f / 9f), focusKey = "cw/" + h.item.key, onLongClick = {
-            Nav.showMenu(
+        FocusCard({ if (editing) remove(false) else onClick() }, Modifier.tvEntry(entry).fillMaxWidth().aspectRatio(16f / 9f), focusKey = "cw/" + h.item.key, onLongClick = {
+            if (series) Nav.showMenu(h.item.title, "Remove from Continue watching" to { remove(false) })
+            else Nav.showMenu(
                 h.item.title,
-                "Remove from Continue watching" to { Store.removeHistory(h.item) },
-                "Mark as watched" to { Store.removeHistory(h.item); Store.markItemWatched(h.item) },
+                "Remove from Continue watching" to { remove(false) },
+                "Mark as watched" to { remove(true) },
             )
         }) { _ ->
             Poster(h.item, Modifier.fillMaxSize(), wantBackdrop = true)
@@ -332,14 +356,26 @@ fun ContinueCard(h: HistoryEntry, entry: Boolean = false, onClick: () -> Unit) {
                 }
             } else Icon(Icons.Filled.PlayArrow, null, tint = Color.White, modifier = Modifier.align(Alignment.Center).size(40.dp)
                 .background(Color.Black.copy(alpha = 0.45f), RoundedCornerShape(50)).padding(6.dp))
-            LinearProgressIndicator(
-                progress = { h.progress }, color = Tc.accent, trackColor = Color.White.copy(alpha = 0.25f),
+            if (fresh && !editing) Text(
+                "NEW EPISODE", style = MaterialTheme.typography.labelSmall, color = Color.White,
+                modifier = Modifier.align(Alignment.TopEnd).padding(6.dp).background(Tc.accent, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 2.dp),
+            )
+            // a series' line shows the season; "up next" cards (nothing watched yet) have none
+            val line = if (series && h.seasonProgress >= 0f) h.seasonProgress else h.progress
+            if (line > 0f) LinearProgressIndicator(
+                progress = { line }, color = Tc.accent, trackColor = Color.White.copy(alpha = 0.25f),
                 modifier = Modifier.align(Alignment.BottomCenter).fillMaxWidth().height(3.dp),
             )
         }
         Spacer(Modifier.height(6.dp))
         Text(h.item.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
-        h.episodeLabel?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = Tc.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+        val sub = when {
+            fresh -> "New episode out"
+            h.caughtUp -> "You're up to date" + (h.episodeLabel?.let { " · $it" } ?: "")
+            series && h.duration == 0L && h.episodeLabel != null -> "Next: " + h.episodeLabel
+            else -> h.episodeLabel
+        }
+        sub?.let { Text(it, style = MaterialTheme.typography.bodySmall, color = if (fresh) Tc.accent else Tc.muted, maxLines = 1, overflow = TextOverflow.Ellipsis) }
     }
 }
 

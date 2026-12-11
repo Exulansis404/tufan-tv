@@ -682,12 +682,19 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         Store.recordPosition(key, ps, d, done)
         if (key != p.url) Store.recordPosition(p.url, ps, d, done)
         req.item?.let { item ->
-            val hasNext = queueIndex.value + 1 < req.queue.size
-            if (done && !hasNext) {
-                Store.removeHistory(item)
-                Store.markItemWatched(item)
-            } else if (!done) {
-                Store.saveProgress(item, ps, d, req.labels?.getOrNull(queueIndex.value), p.url)
+            val qi = queueIndex.value
+            val size = req.queue.size
+            val hasNext = qi + 1 < size
+            val series = item.kind == Kind.SERIES
+            // how far through the season, only when the whole season is in the queue
+            val season = { frac: Float -> if (series && size > 1) ((qi + frac) / size).coerceIn(0f, 1f) else -1f }
+            when {
+                !done -> Store.saveProgress(item, ps, d, req.labels?.getOrNull(qi), p.url, season(ps.toFloat() / d))
+                // finished an episode: Continue watching moves on to the next one, from the start
+                hasNext -> Store.saveProgress(item, 0, 0, req.labels?.getOrNull(qi + 1), req.queue[qi + 1].url, season(1f))
+                // the newest episode of a series: stay in Continue watching until the next one comes out
+                series -> Store.saveProgress(item, d, d, req.labels?.getOrNull(qi), p.url, 1f, caughtUp = true)
+                else -> { Store.removeHistory(item); Store.markItemWatched(item) }
             }
         }
     }

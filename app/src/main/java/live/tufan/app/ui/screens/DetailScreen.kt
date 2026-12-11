@@ -2,6 +2,7 @@ package live.tufan.app.ui.screens
 
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.interaction.collectIsFocusedAsState
 import androidx.compose.foundation.layout.Arrangement
@@ -383,14 +384,15 @@ fun DetailScreen(rawItem: MediaItem) {
                             items(season.episodes.size, key = { ei -> "ep/${active.key}/$seasonIdx/$ei" }) { ei ->
                                 val e = season.episodes[ei]
                                 EpisodeCard(ei, e.title, e.playable.label, Store.progressOf(e.playable.progressKey), shown,
-                                    focusKey = "ep/${active.key}/$seasonIdx/$ei") { playEpisode(seasonIdx, ei) }
+                                    focusKey = "ep/${active.key}/$seasonIdx/$ei", onLongClick = { episodeMenu(season, ei) }) { playEpisode(seasonIdx, ei) }
                             }
                         }
                     }
                 } else if (season != null) {
                     items(season.episodes.size, key = { ei -> "ep/${active.key}/$seasonIdx/$ei" }) { ei ->
                         @Suppress("UNUSED_VARIABLE") val tick = Store.progressVersion.value
-                        EpisodeRow(ei, season.episodes[ei].title, season.episodes[ei].playable.label, Store.progressOf(season.episodes[ei].playable.progressKey)) { playEpisode(seasonIdx, ei) }
+                        EpisodeRow(ei, season.episodes[ei].title, season.episodes[ei].playable.label, Store.progressOf(season.episodes[ei].playable.progressKey),
+                            onLongClick = { episodeMenu(season, ei) }) { playEpisode(seasonIdx, ei) }
                     }
                 }
             }
@@ -440,15 +442,28 @@ private fun VersionCard(v: VersionOption, onClick: () -> Unit) {
     }
 }
 
+/** Long-press on an episode: tick or untick it, or tick everything up to it (watched somewhere else). */
+private fun episodeMenu(season: live.tufan.app.model.Season, ei: Int) {
+    val e = season.episodes[ei]
+    val key = e.playable.progressKey
+    val watched = Store.progressOf(key) >= 1f
+    val options = mutableListOf<Pair<String, () -> Unit>>(
+        if (watched) "Mark as unwatched" to { Store.setWatched(key, false) } else "Mark as watched" to { Store.setWatched(key, true) },
+    )
+    if (ei > 0) options += "Mark this and earlier episodes as watched" to { for (i in 0..ei) Store.setWatched(season.episodes[i].playable.progressKey, true) }
+    live.tufan.app.ui.Nav.showMenu(e.title, *options.toTypedArray())
+}
+
+@OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 @Composable
-private fun EpisodeRow(index: Int, title: String, sub: String?, progress: Float, onClick: () -> Unit) {
+private fun EpisodeRow(index: Int, title: String, sub: String?, progress: Float, onLongClick: () -> Unit, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Row(
         Modifier.padding(horizontal = screenPad(), vertical = 4.dp).fillMaxWidth().widthIn(max = 900.dp)
             .clip(RoundedCornerShape(10.dp))
             .background(if (focused) Color.White else Tc.surface)
-            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .combinedClickable(interactionSource = interaction, indication = null, onLongClick = onLongClick, onClick = onClick)
             .padding(horizontal = 14.dp, vertical = 12.dp),
         verticalAlignment = Alignment.CenterVertically,
     ) {
@@ -471,9 +486,9 @@ private fun EpisodeRow(index: Int, title: String, sub: String?, progress: Float,
 
 /** TV episode tile: a wide card with the episode number, a ✓ once watched, and a progress line. */
 @Composable
-private fun EpisodeCard(index: Int, title: String, sub: String?, progress: Float, show: MediaItem, focusKey: String, onClick: () -> Unit) {
+private fun EpisodeCard(index: Int, title: String, sub: String?, progress: Float, show: MediaItem, focusKey: String, onLongClick: () -> Unit, onClick: () -> Unit) {
     Column(Modifier.width(220.dp)) {
-        live.tufan.app.ui.components.FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = RoundedCornerShape(14.dp), focusKey = focusKey) { _ ->
+        live.tufan.app.ui.components.FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = RoundedCornerShape(14.dp), focusKey = focusKey, onLongClick = onLongClick) { _ ->
             Poster(show, Modifier.fillMaxSize(), wantBackdrop = true)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
             Text("E${index + 1}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,

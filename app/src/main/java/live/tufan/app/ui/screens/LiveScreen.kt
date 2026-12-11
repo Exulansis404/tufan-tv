@@ -24,6 +24,7 @@ import androidx.compose.foundation.background
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.Alignment
+import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.size
@@ -87,7 +88,41 @@ fun LiveScreen() {
     }
     val numbers = remember(channels) { channels.withIndex().associate { (i, c) -> c.key to i + 1 } }
     if (tv) {
-        LiveGuideTv(channels, loading, groups, group, { group = it }, shown, numbers, { load(true) })
+        // type a channel number on the remote (1, 2, 3...) to go straight to it
+        var typed by remember { mutableStateOf("") }
+        var typeJob by remember { mutableStateOf<kotlinx.coroutines.Job?>(null) }
+        Box(
+            Modifier.fillMaxSize().onPreviewKeyEvent { ev ->
+                val n = ev.nativeKeyEvent
+                if (n.keyCode !in android.view.KeyEvent.KEYCODE_0..android.view.KeyEvent.KEYCODE_9) return@onPreviewKeyEvent false
+                if (n.action != android.view.KeyEvent.ACTION_DOWN || n.repeatCount > 0) return@onPreviewKeyEvent true
+                if (channels.isEmpty()) return@onPreviewKeyEvent true
+                typed = (typed + (n.keyCode - android.view.KeyEvent.KEYCODE_0)).takeLast(3).trimStart('0')
+                typeJob?.cancel()
+                typeJob = scope.launch {
+                    kotlinx.coroutines.delay(1500)
+                    val num = typed.toIntOrNull() ?: 0
+                    typed = ""
+                    channels.getOrNull(num - 1)?.let { Nav.playChannel(ctx, it, channels) }
+                        ?: android.widget.Toast.makeText(ctx, "No channel $num", android.widget.Toast.LENGTH_SHORT).show()
+                }
+                true
+            }
+        ) {
+            LiveGuideTv(channels, loading, groups, group, { group = it }, shown, numbers, { load(true) })
+            if (typed.isNotEmpty()) {
+                val ch = channels.getOrNull((typed.toIntOrNull() ?: 0) - 1)
+                Column(
+                    Modifier.align(Alignment.TopEnd).padding(top = 24.dp, end = 28.dp)
+                        .background(Color.Black.copy(alpha = 0.8f), androidx.compose.foundation.shape.RoundedCornerShape(14.dp))
+                        .padding(horizontal = 22.dp, vertical = 12.dp),
+                    horizontalAlignment = Alignment.End,
+                ) {
+                    Text(typed, color = Color.White, fontSize = 40.sp, fontWeight = FontWeight.ExtraBold)
+                    Text(ch?.name ?: "—", color = Color.White.copy(alpha = 0.7f), fontSize = 13.sp, maxLines = 1)
+                }
+            }
+        }
         return
     }
 

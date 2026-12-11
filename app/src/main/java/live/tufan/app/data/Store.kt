@@ -16,6 +16,10 @@ data class HistoryEntry(
     val episodeLabel: String?,
     val playUrl: String?,
     val time: Long,
+    /** Series only: how far through the season (0..1), or -1 when unknown. */
+    val seasonProgress: Float = -1f,
+    /** Series only: the newest episode there was has been watched. */
+    val caughtUp: Boolean = false,
 ) {
     val progress: Float get() = if (duration > 0) (position.toFloat() / duration).coerceIn(0f, 1f) else 0f
 }
@@ -62,6 +66,7 @@ object Store {
                 history += HistoryEntry(
                     MediaItem.fromJson(o.getJSONObject("i")), o.optLong("p"), o.optLong("d"),
                     o.optString("e").ifBlank { null }, o.optString("u").ifBlank { null }, o.optLong("t"),
+                    o.optDouble("sp", -1.0).toFloat(), o.optBoolean("c"),
                 )
             }
         }
@@ -91,15 +96,20 @@ object Store {
         prefs.edit().putString("fav", JSONArray().also { a -> favorites.forEach { a.put(it.toJson()) } }.toString()).apply()
     }
 
-    fun saveProgress(item: MediaItem, position: Long, duration: Long, episodeLabel: String?, playUrl: String?) {
+    fun saveProgress(
+        item: MediaItem, position: Long, duration: Long, episodeLabel: String?, playUrl: String?,
+        seasonProgress: Float = -1f, caughtUp: Boolean = false,
+    ) {
         val idx = history.indexOfFirst { it.item.key == item.key }
         if (idx >= 0) history.removeAt(idx)
-        history.add(0, HistoryEntry(item, position, duration, episodeLabel, playUrl, System.currentTimeMillis()))
+        newEpisode.remove(item.key)
+        history.add(0, HistoryEntry(item, position, duration, episodeLabel, playUrl, System.currentTimeMillis(), seasonProgress, caughtUp))
         while (history.size > 60) history.removeAt(history.size - 1)
         persistHistory()
     }
 
     fun removeHistory(item: MediaItem) {
+        newEpisode.remove(item.key)
         history.removeAll { it.item.key == item.key }
         persistHistory()
     }
@@ -114,6 +124,7 @@ object Store {
             a.put(JSONObject().apply {
                 put("i", h.item.toJson()); put("p", h.position); put("d", h.duration)
                 put("e", h.episodeLabel ?: ""); put("u", h.playUrl ?: ""); put("t", h.time)
+                put("sp", h.seasonProgress.toDouble()); put("c", h.caughtUp)
             })
         }
         prefs.edit().putString("hist", a.toString()).apply()
@@ -187,11 +198,32 @@ object Store {
         progressVersion.value++
     }
 
-    /** Progress shown on a poster: from Continue watching, or 1 if the movie was finished. */
+    /**
+     * Progress shown on a poster. Movies: from Continue watching, or 1 (the green check) once finished.
+     * Series never get the check: their line shows how far through the season you are.
+     */
     fun itemProgress(item: MediaItem): Float {
-        history.firstOrNull { it.item.key == item.key }?.let { return it.progress }
+        val series = item.kind == live.tufan.app.model.Kind.SERIES
+        history.firstOrNull { it.item.key == item.key }?.let { h ->
+            if (!series) return h.progress
+            val p = if (h.caughtUp) 1f else if (h.seasonProgress >= 0f) h.seasonProgress else h.progress
+            return p.coerceIn(0.02f, 0.999f)
+        }
+        if (series) return 0f
         return if (prefs.getBoolean("wi:" + item.key.hashCode(), false)) 1f else 0f
     }
+
+    /** Tick or untick one episode (long-press on an episode). */
+    fun setWatched(url: String, watched: Boolean) {
+        val e = prefs.edit()
+        if (watched) e.putBoolean("w:" + h(url), true) else e.remove("w:" + h(url))
+        e.putLong("pos:" + h(url), 0)
+        e.apply()
+        progressVersion.value++
+    }
+
+    /** Caught-up series in Continue watching whose site has added the next episode since. */
+    val newEpisode = androidx.compose.runtime.mutableStateMapOf<String, Boolean>()
 
     fun markItemWatched(item: MediaItem) {
         prefs.edit().putBoolean("wi:" + item.key.hashCode(), true).apply()
