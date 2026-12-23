@@ -21,6 +21,29 @@ adb shell input keyevent DPAD_LEFT
 # TVs are landscape
 adb shell settings put system accelerometer_rotation 0
 adb shell settings put system user_rotation 1
+# Continue watching: remove cards with the remote; the highlight must stay in the page (never jump to the side menu)
+adb shell am force-stop live.tufan.app
+adb shell am start -W -n $A --es tab Home --ez forceTv true --ez demoHistory true
+sleep 12
+adb exec-out screencap -p > smoke/tv-cw-0.png
+adb shell input keyevent DPAD_RIGHT; sleep 1
+adb shell input keyevent MENU; sleep 1.5
+adb exec-out screencap -p > smoke/tv-cw-menu.png
+adb shell input keyevent DPAD_CENTER; sleep 2
+adb exec-out screencap -p > smoke/tv-cw-1.png
+adb shell input keyevent DPAD_RIGHT; sleep 1
+adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
+adb shell input keyevent DPAD_CENTER; sleep 2
+adb exec-out screencap -p > smoke/tv-cw-2.png
+adb shell input keyevent DPAD_LEFT; sleep 1
+adb shell input keyevent MENU; sleep 1.5
+adb shell input keyevent DPAD_CENTER; sleep 2
+adb exec-out screencap -p > smoke/tv-cw-3.png
+adb shell input keyevent MENU; sleep 1.5
+adb shell input keyevent DPAD_CENTER; sleep 2
+adb exec-out screencap -p > smoke/tv-cw-4.png
+adb logcat -d | grep -E "TufanFocus" > smoke/cw-focus.txt || true
+cat smoke/cw-focus.txt
 # browsing the rows on Home
 adb shell am force-stop live.tufan.app
 adb shell am start -W -n $A --es tab Home --ez forceTv true

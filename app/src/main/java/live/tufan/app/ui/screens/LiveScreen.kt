@@ -152,7 +152,7 @@ fun LiveScreen() {
                 }
             }
         }
-        itemsIndexed(shown, key = { _, c -> c.key + c.group }) { i, ch ->
+        itemsIndexed(shown.distinctBy { it.key + it.group }, key = { _, c -> c.key + c.group }) { i, ch ->
             ChannelCard(ch, { Nav.playChannel(ctx, ch, shown) }, Modifier.fillMaxWidth(), number = numbers[ch.key], focusKey = "ch/" + group + "/" + ch.key, entry = i == 0)
         }
         if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
@@ -209,7 +209,7 @@ private fun LiveGuideTv(
                     horizontalArrangement = Arrangement.spacedBy(16.dp),
                     verticalArrangement = Arrangement.spacedBy(16.dp),
                 ) {
-                    itemsIndexed(shown, key = { _, c -> c.key + c.group }) { i, ch ->
+                    itemsIndexed(shown.distinctBy { it.key + it.group }, key = { _, c -> c.key + c.group }) { i, ch ->
                         ChannelCard(ch, { Nav.playChannel(ctx, ch, shown) }, Modifier.fillMaxWidth(), number = numbers[ch.key],
                             focusKey = "ch/" + group + "/" + ch.key, entry = i == 0, onFocus = { f -> if (f) focused = ch })
                     }

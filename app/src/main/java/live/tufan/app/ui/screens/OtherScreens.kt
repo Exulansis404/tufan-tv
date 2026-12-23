@@ -204,7 +204,7 @@ fun SearchScreen() {
                 LazyRow(
                     contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
-                ) { items(suggestions, key = { it }) { sg -> Chip(sg, false) { pick(sg) } } }
+                ) { items(suggestions.distinct(), key = { it }) { sg -> Chip(sg, false) { pick(sg) } } }
             }
         }
         if (query.isBlank() && Store.recentSearches.isNotEmpty()) item(key = "recent") {
@@ -215,7 +215,7 @@ fun SearchScreen() {
                     contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
                     horizontalArrangement = Arrangement.spacedBy(8.dp),
                 ) {
-                    items(Store.recentSearches.toList(), key = { "r/$it" }) { rq -> Chip("🕘  $rq", false) { pick(rq) } }
+                    items(Store.recentSearches.toList().distinct(), key = { "r/$it" }) { rq -> Chip("🕘  $rq", false) { pick(rq) } }
                     item(key = "clear") { Chip("✕  Clear", false) { Store.clearRecentSearches() } }
                 }
             }
@@ -228,7 +228,7 @@ fun SearchScreen() {
                 Column {
                     SectionTitle("Channels")
                     LazyRow(contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                        items(r.channels, key = { it.key }) { ch -> ChannelCard(ch, { Nav.playChannel(ctx, ch, r.channels) }) }
+                        items(r.channels.distinctBy { it.key }, key = { it.key }) { ch -> ChannelCard(ch, { Nav.playChannel(ctx, ch, r.channels) }) }
                     }
                 }
             }
@@ -238,7 +238,7 @@ fun SearchScreen() {
             if (series.isNotEmpty()) item { ItemRow("Series", series, onItem = { openResult(it) }) }
             if (r.files.isNotEmpty()) {
                 item { SectionTitle("In the library") }
-                items(r.files, key = { it.key }) { f -> FileResult(f) { openResult(f) } }
+                items(r.files.distinctBy { it.key }, key = { it.key }) { f -> FileResult(f) { openResult(f) } }
             }
         }
         if (r == null && !loading && Store.recentSearches.isEmpty() && suggestions.isEmpty()) item {
@@ -295,7 +295,7 @@ fun MyListScreen() {
                     PillButton("Clear all", onClick = { Store.clearHistory(); Nav.editContinue.value = false }, small = true)
                 }
                 LazyRow(contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp), horizontalArrangement = Arrangement.spacedBy(14.dp)) {
-                    items(Store.history.toList(), key = { it.item.key }) { h -> ContinueCard(h) { Nav.resume(ctx, h) } }
+                    items(Store.history.toList().distinctBy { it.item.key }, key = { it.item.key }) { h -> ContinueCard(h) { Nav.resume(ctx, h) } }
                 }
             }
         }

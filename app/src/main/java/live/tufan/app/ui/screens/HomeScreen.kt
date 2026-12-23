@@ -200,41 +200,27 @@ fun HomeScreen() {
     Box(Modifier.fillMaxSize()) {
     if (isTv) HomeBackdropView()
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
-        item { PhoneTopBar(onRefresh = { Feeds.clear() }) }
-        item { live.tufan.app.ui.OfflineNotice() }
-        item { if (isTv) HeroTv(hero, loading = !heroDone && !Catalog.allOffline) else Hero(hero, loading = !heroDone && !Catalog.allOffline) }
+        item(key = "top") { PhoneTopBar(onRefresh = { Feeds.clear() }) }
+        item(key = "offline") { live.tufan.app.ui.OfflineNotice() }
+        item(key = "hero") { if (isTv) HeroTv(hero, loading = !heroDone && !Catalog.allOffline) else Hero(hero, loading = !heroDone && !Catalog.allOffline) }
         if (Store.history.isNotEmpty()) {
-            item {
+            item(key = "continue") {
                 Column(Modifier.padding(vertical = 8.dp)) {
-                    SectionTitle(
-                        "Continue watching",
-                        action = if (isTv) null else if (Nav.editContinue.value) "Done" else "Edit",
-                        onAction = { Nav.editContinue.value = !Nav.editContinue.value },
-                    )
-                    if (Nav.editContinue.value) Text(
-                        "Select a title to remove it",
-                        color = Tc.muted, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(horizontal = screenPad()),
-                    )
+                    SectionTitle("Continue watching")
                     val hist = Store.history.take(15)
                     TvRow(
                         firstKey = hist.firstOrNull()?.let { "cw/" + it.item.key },
                         contentPadding = PaddingValues(horizontal = screenPad(), vertical = if (isTv) 14.dp else 8.dp),
                         spacing = if (isTv) 18.dp else 14.dp,
+                        id = "continue",
                     ) {
-                        itemsIndexed(hist, key = { _, h -> h.item.key }) { i, h -> ContinueCard(h, entry = i == 0) { Nav.resume(ctx, h) } }
-                        if (isTv) item(key = "__edit") {
-                            EndTile(
-                                if (Nav.editContinue.value) "Done" else "Edit",
-                                if (Nav.editContinue.value) Icons.Filled.Check else Icons.Filled.Edit,
-                                { Nav.editContinue.value = !Nav.editContinue.value }, wide = true, focusKey = "cw/__edit",
-                            )
-                        }
+                        itemsIndexed(hist.distinctBy { it.item.key }, key = { _, h -> h.item.key }) { i, h -> ContinueCard(h, entry = i == 0) { Nav.resume(ctx, h) } }
                     }
                 }
             }
         }
         if (channels.isNotEmpty()) {
-            item {
+            item(key = "live") {
                 Column(Modifier.padding(vertical = 8.dp)) {
                     SectionTitle("Live now", action = if (isTv) null else "All channels", onAction = { Nav.selectTab(Tab.Live) })
                     val favs = Store.favChannels.mapNotNull { k -> channels.firstOrNull { it.key == k } }
@@ -244,7 +230,7 @@ fun HomeScreen() {
                         contentPadding = PaddingValues(horizontal = screenPad(), vertical = if (isTv) 14.dp else 8.dp),
                         spacing = if (isTv) 18.dp else 14.dp,
                     ) {
-                        items(ordered.take(24), key = { it.key }) { ch -> ChannelCard(ch, { Nav.playChannel(ctx, ch, ordered) }, focusKey = "live/" + ch.key) }
+                        items(ordered.distinctBy { it.key }.take(24), key = { it.key }) { ch -> ChannelCard(ch, { Nav.playChannel(ctx, ch, ordered) }, focusKey = "live/" + ch.key) }
                         if (isTv) item(key = "__all") { EndTile("All channels", Icons.Filled.LiveTv, { Nav.selectTab(Tab.Live) }, focusKey = "live/__all") }
                     }
                 }
@@ -255,7 +241,7 @@ fun HomeScreen() {
         homeFeeds
             .forEach { k -> item(key = k) { FeedRow(k, entry = k == "m_latest" && Store.history.isEmpty() && hero.isEmpty()) } }
         if (newItems.size >= 3) item(key = "new") { ItemRow("New this week", newItems, onItem = { Nav.open(ctx, it) }) }
-        extras.forEach { r -> item(key = "x" + r.title) { ItemRow(r.title, r.items, onItem = { Nav.open(ctx, it) }) } }
+        extras.distinctBy { it.title }.forEach { r -> item(key = "x" + r.title) { ItemRow(r.title, r.items, onItem = { Nav.open(ctx, it) }) } }
     }
     }
 }

@@ -266,7 +266,7 @@ fun TvSearchScreen() {
                             TvRow(
                                 firstKey = "ch/" + r.channels.first().key,
                                 contentPadding = PaddingValues(horizontal = 40.dp, vertical = 14.dp), spacing = 18.dp,
-                            ) { items(r.channels, key = { it.key }) { ch -> ChannelCard(ch, { Nav.playChannel(ctx, ch, r.channels) }) } }
+                            ) { items(r.channels.distinctBy { it.key }, key = { it.key }) { ch -> ChannelCard(ch, { Nav.playChannel(ctx, ch, r.channels) }) } }
                         }
                     }
                     if (r.files.isNotEmpty()) item(key = "files") { ItemRow("In the library", r.files, onItem = { openResult(it) }) }

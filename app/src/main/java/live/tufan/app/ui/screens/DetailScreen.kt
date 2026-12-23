@@ -247,7 +247,8 @@ fun DetailScreen(rawItem: MediaItem) {
         if (d == null) return
         if (d.seasons.isNotEmpty()) {
             val last = Store.history.firstOrNull { it.item.key == item.key }
-            if (last?.playUrl != null) { Nav.resume(ctx, last); return }
+            // caught up with nothing new: start the series again from the first episode
+            if (last?.playUrl != null) { Nav.resume(ctx, last) { playEpisode(0, 0) }; return }
             playEpisode(0, 0)
         } else if (versionOptions.isNotEmpty()) {
             // working servers only, preferred/fastest first; dead ones stay at the back as a last resort
@@ -299,7 +300,7 @@ fun DetailScreen(rawItem: MediaItem) {
                                 d?.cast?.let { c -> Text("Starring  $c", color = Tc.faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             }
                             Spacer(Modifier.height(12.dp))
-                            val resume = isSeries && Store.history.any { it.item.key == item.key }
+                            val resume = isSeries && Store.history.any { it.item.key == item.key && (!it.caughtUp || Store.newEpisode[item.key] == true) }
                             Buttons(d != null, isSeries, fav, ::mainPlay, resume = resume) { Store.toggleFavorite(shown); fav = Store.isFavorite(shown) }
                         }
                     }
@@ -351,7 +352,7 @@ fun DetailScreen(rawItem: MediaItem) {
                         contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
-                        items(seriesSources, key = { it.key }) { src ->
+                        items(seriesSources.distinctBy { it.key }, key = { it.key }) { src ->
                             Chip(listOfNotNull(serverName(src.sourceId), src.quality, src.subtitle).joinToString(" · "), src.key == active.key) {
                                 active = src
                                 Store.updateTitlePrefs(item) { it.copy(source = src.sourceId) }

@@ -315,25 +315,7 @@ fun ContinueCard(h: HistoryEntry, entry: Boolean = false, onClick: () -> Unit) {
     val screen = LocalScreenKey.current
     val series = h.item.kind == Kind.SERIES
     val fresh = Store.newEpisode[h.item.key] == true
-    // Removing the highlighted card: hand the highlight to its neighbour first, so it never falls into the side menu.
-    val remove = remove@{ markWatched: Boolean ->
-        val list = Store.history.take(15)
-        val i = list.indexOfFirst { it.item.key == h.item.key }
-        val nb = list.getOrNull(i + 1) ?: list.getOrNull(i - 1)
-        val nbReq = nb?.let { FocusMemory.usable(FocusMemory.live["$screen|cw/" + it.item.key]) }
-        if (nbReq != null) {
-            runCatching { nbReq.requestFocus() }
-            FocusMemory.last[screen] = "cw/" + nb.item.key
-        } else {
-            // last card in the row: go to the row below
-            FocusMemory.usable(FocusMemory.live["$screen|cw/" + h.item.key])?.let { me ->
-                runCatching { me.requestFocus(); fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
-            }
-        }
-        Store.removeHistory(h.item)
-        if (markWatched && !series) Store.markItemWatched(h.item)
-        Unit
-    }
+    val remove = { markWatched: Boolean -> Nav.removeContinue(h, screen, fm, markWatched && !series) }
     Column(Modifier.width(w)) {
         FocusCard({ if (editing) remove(false) else onClick() }, Modifier.tvEntry(entry).fillMaxWidth().aspectRatio(16f / 9f), focusKey = "cw/" + h.item.key, onLongClick = {
             if (series) Nav.showMenu(h.item.title, "Remove from Continue watching" to { remove(false) })
@@ -494,7 +476,7 @@ fun ItemRow(title: String, items: List<MediaItem>, onItem: (MediaItem) -> Unit, 
             contentPadding = PaddingValues(horizontal = screenPad(), vertical = if (tv) 14.dp else 8.dp),
             spacing = if (tv) 18.dp else 12.dp,
         ) {
-            itemsIndexed(items, key = { _, m -> m.key }) { i, m -> PosterCard(m, onClick = { onItem(m) }, focusKey = title + "/" + m.key, entry = entry && i == 0) }
+            itemsIndexed(items.distinctBy { it.key }, key = { _, m -> m.key }) { i, m -> PosterCard(m, onClick = { onItem(m) }, focusKey = title + "/" + m.key, entry = entry && i == 0) }
             if (tv && onMore != null) item(key = "__more") { EndTile("See all", Icons.AutoMirrored.Filled.ArrowForward, onMore, poster = true, focusKey = "$title/__more") }
         }
     }

@@ -133,7 +133,7 @@ fun GridScreen(feedKey: String) {
                 }
             }
         }
-        itemsIndexed(shown, key = { _, m -> m.key }) { i, it2 -> PosterCard(it2, onClick = { Nav.open(ctx, it2) }, width = androidx.compose.ui.unit.Dp.Unspecified, modifier = Modifier.fillMaxWidth(), entry = i == 0) }
+        itemsIndexed(shown.distinctBy { it.key }, key = { _, m -> m.key }) { i, it2 -> PosterCard(it2, onClick = { Nav.open(ctx, it2) }, width = androidx.compose.ui.unit.Dp.Unspecified, modifier = Modifier.fillMaxWidth(), entry = i == 0) }
         if (loading) item(span = { GridItemSpan(maxLineSpan) }) { Loading() }
         if (!loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }) { Message("Nothing here right now — the servers for this category may be offline.") }
         if (!loading && items.isNotEmpty() && shown.isEmpty() && !hasMore) item(span = { GridItemSpan(maxLineSpan) }) { Message("No titles match these filters.") }

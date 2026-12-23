@@ -68,10 +68,15 @@ object Nav {
             Kind.FOLDER -> push(Dest.Folder(item.ref, item.title))
             Kind.FILE -> playFile(ctx, item)
             Kind.CHANNEL -> Catalog.scope.launch {
-                val chs = Catalog.channels()
+                val chs = runCatching { Catalog.channels() }.getOrDefault(emptyList())
                 val ch = chs.firstOrNull { c -> c.streams.any { it.key == item.key } }
+                val direct = runCatching { Catalog.source(item.sourceId)?.playableFor(item) }.getOrNull()
                 withContext(Dispatchers.Main) {
-                    if (ch != null) playChannel(ctx, ch, chs) else playItem(ctx, item, listOf(Catalog.source(item.sourceId)!!.playableFor(item)))
+                    when {
+                        ch != null -> playChannel(ctx, ch, chs)
+                        direct != null -> playItem(ctx, item, listOf(direct))
+                        else -> Toast.makeText(ctx, "This channel isn't available right now", Toast.LENGTH_SHORT).show()
+                    }
                 }
             }
         }
@@ -121,7 +126,7 @@ object Nav {
         }
     }
 
-    fun resume(ctx: Context, h: HistoryEntry) {
+    fun resume(ctx: Context, h: HistoryEntry, nothingNew: (() -> Unit)? = null) {
         val url = h.playUrl
         if (url == null || !url.startsWith("http")) { open(ctx, h.item); return }
         val single = { playItem(ctx, h.item, listOf(Playable(h.episodeLabel ?: h.item.title, url, sourceId = h.item.sourceId)), episodeLabels = listOfNotNull(h.episodeLabel)) }
@@ -133,7 +138,7 @@ object Nav {
             // caught up: play the episode that came out since, or open the title page if there's none yet
             val target = if (h.caughtUp) at?.let { nextEpisode(d, it) } else at
             if (target == null || d == null) {
-                if (h.caughtUp) open(ctx, h.item) else single()
+                if (h.caughtUp) (nothingNew ?: { open(ctx, h.item) })() else single()
                 return@launch
             }
             val (si, ei) = target
@@ -161,6 +166,53 @@ object Nav {
         if (ei + 1 < d.seasons[si].episodes.size) return si to ei + 1
         if (si + 1 < d.seasons.size && d.seasons[si + 1].episodes.isNotEmpty()) return si + 1 to 0
         return null
+    }
+
+    /**
+     * Removes a title from Continue watching without losing the highlight (TV). The highlight is moved to the
+     * neighbouring card (or the row below) first, the card is removed a frame later, and the highlight is checked
+     * again afterwards. The side menu stays shut the whole time.
+     */
+    fun removeContinue(h: HistoryEntry, screen: String, fm: androidx.compose.ui.focus.FocusManager, markWatched: Boolean) {
+        val store = live.tufan.app.data.Store
+        fun req(key: String) = FocusMemory.usable(FocusMemory.live["$screen|cw/$key"])
+        val list = store.history.take(15)
+        val i = list.indexOfFirst { it.item.key == h.item.key }
+        val nbKey = (list.getOrNull(i + 1) ?: list.getOrNull(i - 1))?.item?.key
+        if (FocusMemory.live.isEmpty()) { // phone: nothing to look after
+            store.removeHistory(h.item); if (markWatched) store.markItemWatched(h.item); return
+        }
+        FocusMemory.restoring.value = true
+        resumeScope.launch {
+            try {
+                kotlinx.coroutines.android.awaitFrame() // let the pop-up menu close first
+                val nb = nbKey?.let { req(it) }
+                if (nb != null) {
+                    runCatching { nb.requestFocus() }
+                    FocusMemory.last[screen] = "cw/$nbKey"
+                } else {
+                    // the only card in the row: go to the row below
+                    req(h.item.key)?.let { me -> runCatching { me.requestFocus() } }
+                    kotlinx.coroutines.android.awaitFrame()
+                    runCatching { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+                }
+                android.util.Log.d("TufanFocus", "remove cw: neighbour=${nbKey != null} found=${nb != null} content=${FocusMemory.contentHasFocus}")
+                kotlinx.coroutines.android.awaitFrame()
+                store.removeHistory(h.item)
+                if (markWatched) store.markItemWatched(h.item)
+                // make sure it stayed in the page
+                repeat(8) { n ->
+                    kotlinx.coroutines.delay(60)
+                    if (!FocusMemory.contentHasFocus && menu.value == null) {
+                        val t = nbKey?.let { req(it) } ?: FocusMemory.target(screen)
+                        android.util.Log.d("TufanFocus", "remove cw: focus left the page, try $n back=${t != null}")
+                        t?.let { runCatching { it.requestFocus() } }
+                    }
+                }
+            } finally {
+                FocusMemory.restoring.value = false
+            }
+        }
     }
 
     /** Looks (once per app start) whether caught-up series in Continue watching have a new episode out. */

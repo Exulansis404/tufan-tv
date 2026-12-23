@@ -93,6 +93,8 @@ fun TvRow(
     spacing: Dp,
     modifier: Modifier = Modifier,
     state: LazyListState = rememberLazyListState(),
+    /** stable name for the row's focus memory (defaults to its first item, which can change) */
+    id: String? = null,
     content: LazyListScope.() -> Unit,
 ) {
     if (!LocalIsTv.current) {
@@ -101,7 +103,7 @@ fun TvRow(
     }
     // remembered outside Compose state, so moving focus never triggers a recomposition
     val screen = live.tufan.app.ui.LocalScreenKey.current
-    val memKey = "$screen|$firstKey"
+    val memKey = "$screen|${id ?: firstKey}"
     val row = remember(memKey) { RowFocus { rowMemory[memKey] = it }.also { r -> rowMemory[memKey]?.let { r.last = it } } }
     val startPx = with(LocalDensity.current) { screenPad().toPx() }
     val spec = remember(startPx) { RowGlide(startPx) }

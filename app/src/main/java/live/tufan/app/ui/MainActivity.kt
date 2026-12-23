@@ -106,6 +106,16 @@ class MainActivity : ComponentActivity() {
                     live.tufan.app.sources.ChannelGroups.order[i % 6], emptyList())
             }.map { c -> c.copy(name = c.name) }
         }
+        if (intent?.getBooleanExtra("demoHistory", false) == true) {
+            // test-only: a few titles in Continue watching, to test removing them with the remote
+            Startup.demo = true
+            live.tufan.app.data.Store.clearHistory()
+            listOf("Alpha", "Bravo", "Charlie", "Delta").reversed().forEach { n ->
+                live.tufan.app.data.Store.saveProgress(
+                    live.tufan.app.model.MediaItem("demo", n, "Demo $n", live.tufan.app.model.Kind.MOVIE), 600_000, 3_600_000, null, null,
+                )
+            }
+        }
         val crash = live.tufan.app.util.Diag.takeCrash()
         // Optionally jump straight back into the last live channel on TV.
         if (savedInstanceState == null && intent?.getStringExtra("tab") == null && tv &&
@@ -367,6 +377,7 @@ private fun RailItem(t: Tab, selected: Boolean, expanded: Boolean, live: Boolean
                 .graphicsLayer { scaleX = lift.value; scaleY = lift.value }
                 .clip(RoundedCornerShape(13.dp)).background(if (focused) Color.White else Color.Transparent)
                 .then(if (selected) Modifier.trackedFocus(FocusMemory.rail) else Modifier)
+                .onFocusChanged { if (it.isFocused && Startup.demo) android.util.Log.d("TufanFocus", "side menu got focus: ${t.name}", Throwable("how")) }
                 .clickable(interactionSource = interaction, indication = null) {
                     Nav.selectTab(t)
                     if (t == Tab.Search) Nav.searchFocus.value++
