@@ -30,6 +30,7 @@ import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.Cast
 import kotlinx.coroutines.async
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Star
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
@@ -230,7 +231,7 @@ fun DetailScreen(rawItem: MediaItem) {
     // keep the order stable while the speed test runs (no jumping under the cursor)
     val versionOptions = versionOptionsRaw.sortedWith(compareBy { if (prefSource != null && it.sourceId == prefSource) 0 else 1 })
 
-    fun playEpisode(si: Int, ei: Int) {
+    fun playEpisode(si: Int, ei: Int, fromStart: Boolean = false) {
         val season = d?.seasons?.getOrNull(si) ?: return
         val sn = live.tufan.app.util.Names.seasonNumber(season.name) ?: (si + 1)
         val nums = season.episodes.mapIndexed { i, e -> sn to (e.number ?: live.tufan.app.util.Names.episodeNumber(e.title) ?: (i + 1)) }
@@ -239,8 +240,44 @@ fun DetailScreen(rawItem: MediaItem) {
             .sortedBy { if (live.tufan.app.data.ServerHealth.isDead(it.sourceId)) 1 else 0 }
         Nav.playItem(
             ctx, shown, season.episodes.map { it.playable }, ei, season.episodes.map { "${season.name} · ${it.title}" },
-            seriesAlts = others, episodeNums = nums,
+            seriesAlts = others, episodeNums = nums, fromStart = fromStart,
         )
+    }
+
+    /** Where you are in this title, for Resume / Start over (null when you haven't started it or finished it). */
+    val resumeAt: ResumeAt? = run {
+        val h = Store.history.firstOrNull { it.item.key == item.key } ?: return@run null
+        if (h.caughtUp && Store.newEpisode[item.key] != true) return@run null
+        if (!isSeries) {
+            if (h.position < 30_000 || h.duration <= 0 || h.progress >= 0.97f) return@run null
+            return@run ResumeAt("Resume from " + clock(h.position), h.progress, "Start over", leftText(h.duration - h.position) + " left · Start over plays from the beginning", null)
+        }
+        val at = h.playUrl?.let { u -> d?.let { Nav.findEpisode(it, u) } }
+        val code = at?.let { (si, ei) ->
+            val season = d!!.seasons[si]; val e = season.episodes[ei]
+            val sn = live.tufan.app.util.Names.seasonNumber(season.name) ?: (si + 1)
+            val en = e.number ?: live.tufan.app.util.Names.episodeNumber(e.title) ?: (ei + 1)
+            "S$sn · E$en" to "E$en"
+        }
+        val partway = h.position >= 30_000 && h.duration > 0 && h.progress < 0.97f
+        ResumeAt(
+            "Resume" + (code?.let { " " + it.first } ?: ""),
+            if (partway) h.progress else null,
+            if (partway && at != null) "Start ${code!!.second} over" else null,
+            if (partway && code != null) leftText(h.duration - h.position) + " left in " + code.first + " · Start over plays this episode from the beginning"
+            else h.episodeLabel?.let { "Next: $it" },
+            if (partway) at else null,
+        )
+    }
+    fun startOver() {
+        val r = resumeAt ?: return
+        if (isSeries) r.episode?.let { (si, ei) -> playEpisode(si, ei, fromStart = true) }
+        else {
+            val ordered = serverOrder(null, versionOptions)
+            if (ordered.isEmpty()) return
+            Nav.nextFromStart = true
+            playVersion(ordered.first(), ordered)
+        }
     }
 
     fun mainPlay() {
@@ -300,15 +337,18 @@ fun DetailScreen(rawItem: MediaItem) {
                                 d?.cast?.let { c -> Text("Starring  $c", color = Tc.faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
                             }
                             Spacer(Modifier.height(12.dp))
-                            val resume = isSeries && Store.history.any { it.item.key == item.key && (!it.caughtUp || Store.newEpisode[item.key] == true) }
-                            Buttons(d != null, isSeries, fav, ::mainPlay, resume = resume) { Store.toggleFavorite(shown); fav = Store.isFavorite(shown) }
+                            Buttons(d != null, isSeries, fav, ::mainPlay, resumeAt, ::startOver) { Store.toggleFavorite(shown); fav = Store.isFavorite(shown) }
+                            // fixed height, so nothing below moves when it appears
+                            Box(Modifier.padding(top = 10.dp).height(18.dp)) {
+                                resumeAt?.note?.let { Text(it, color = Tc.faint, fontSize = 12.sp, maxLines = 1, overflow = TextOverflow.Ellipsis) }
+                            }
                         }
                     }
                 }
             }
             if (!tv) item(key = "buttons") {
                 Box(Modifier.padding(horizontal = screenPad(), vertical = 14.dp)) {
-                    Buttons(d != null, isSeries, fav, ::mainPlay) { Store.toggleFavorite(shown); fav = Store.isFavorite(shown) }
+                    Buttons(d != null, isSeries, fav, ::mainPlay, resumeAt, ::startOver) { Store.toggleFavorite(shown); fav = Store.isFavorite(shown) }
                 }
             }
             if (description != null && !tv) item(key = "desc") {
@@ -405,11 +445,16 @@ fun DetailScreen(rawItem: MediaItem) {
 }
 
 @Composable
-private fun Buttons(ready: Boolean, series: Boolean, fav: Boolean, onPlay: () -> Unit, resume: Boolean = false, onFav: () -> Unit) {
+private fun Buttons(ready: Boolean, series: Boolean, fav: Boolean, onPlay: () -> Unit, resume: ResumeAt?, onStartOver: () -> Unit, onFav: () -> Unit) {
     val ctx = LocalContext.current
     val tv = LocalIsTv.current
     Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
-        PillButton(if (!ready) "Loading…" else if (resume) "Resume" else if (series) "Play" else "Watch now", onClick = onPlay, icon = Icons.Filled.PlayArrow, primary = true, modifier = Modifier.tvEntry())
+        PillButton(
+            if (!ready) "Loading…" else resume?.label ?: if (series) "Play" else "Watch now",
+            onClick = onPlay, icon = Icons.Filled.PlayArrow, primary = true, modifier = Modifier.tvEntry(),
+            progress = resume?.progress?.takeIf { ready },
+        )
+        if (ready && resume?.startOver != null) PillButton(resume.startOver, onClick = onStartOver, icon = Icons.Filled.Replay)
         PillButton(if (fav) "In My List" else "My List", onClick = onFav, icon = if (fav) Icons.Filled.Check else Icons.Filled.Add)
         if (!tv && ready) PillButton("TV", onClick = {
             val devs = live.tufan.app.data.CastLink.devices.toList()
@@ -505,3 +550,15 @@ private fun EpisodeCard(index: Int, title: String, sub: String?, progress: Float
         if (sub != null) Text(sub, color = Color(0xFF8A8A98), fontSize = 11.sp, maxLines = 1)
     }
 }
+
+/** What the title page's Resume / Start over buttons show. */
+class ResumeAt(val label: String, val progress: Float?, val startOver: String?, val note: String?, val episode: Pair<Int, Int>?)
+
+private fun clock(ms: Long): String {
+    val t = ms.coerceAtLeast(0) / 1000
+    val h = t / 3600; val m = (t % 3600) / 60; val sec = t % 60
+    return if (h > 0) "%d:%02d:%02d".format(h, m, sec) else "%d:%02d".format(m, sec)
+}
+
+/** Time left, written the way people say it: "31 min", or "1:48:21" past an hour. */
+private fun leftText(ms: Long): String = if (ms >= 3_600_000) clock(ms) else "${(ms / 60_000).coerceAtLeast(1)} min"

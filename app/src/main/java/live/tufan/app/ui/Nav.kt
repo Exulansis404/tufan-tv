@@ -82,11 +82,15 @@ object Nav {
         }
     }
 
+    /** One-shot: the next playItem starts from the beginning (Start over on a movie, which may pick a server first). */
+    @Volatile var nextFromStart = false
+
     fun playItem(
         ctx: Context, item: MediaItem, queue: List<Playable>, index: Int = 0, episodeLabels: List<String>? = null,
         servers: List<live.tufan.app.player.ServerOpt> = emptyList(),
         seriesAlts: List<MediaItem> = emptyList(),
         episodeNums: List<Pair<Int?, Int?>>? = null,
+        fromStart: Boolean = false,
     ) {
         if (queue.isEmpty()) { Toast.makeText(ctx, "Nothing to play here", Toast.LENGTH_SHORT).show(); return }
         val target = live.tufan.app.data.CastLink.target.value
@@ -100,7 +104,7 @@ object Nav {
         }
         PlayerActivity.start(ctx, PlayRequest(
             item = item, queue = queue, index = index, labels = episodeLabels,
-            servers = servers, seriesAlts = seriesAlts, episodeNums = episodeNums,
+            servers = servers, seriesAlts = seriesAlts, episodeNums = episodeNums, fromStart = fromStart || nextFromStart.also { nextFromStart = false },
         ))
     }
 

@@ -127,6 +127,8 @@ data class PlayRequest(
     val seriesAlts: List<MediaItem> = emptyList(),
     /** Series: (season, episode) numbers for each queue entry. */
     val episodeNums: List<Pair<Int?, Int?>>? = null,
+    /** Start over: ignore the saved position and play from the beginning. */
+    val fromStart: Boolean = false,
 )
 
 /** One server offering a title: either a ready stream, or another site's page to open first. */
@@ -234,7 +236,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
             playChannel(req.channelIndex)
         } else {
             queueIndex.value = req.index
-            playQueue(req.index, resume = true)
+            playQueue(req.index, resume = !req.fromStart)
         }
         startTicker()
     }
@@ -245,7 +247,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         saveProgress()
         req = r
         if (req.channels != null) { channelIndex.value = req.channelIndex; playChannel(req.channelIndex) }
-        else { queueIndex.value = req.index; playQueue(req.index, resume = true) }
+        else { queueIndex.value = req.index; playQueue(req.index, resume = !req.fromStart) }
     }
 
     private fun hideSystemUi() {
@@ -961,6 +963,8 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                 Spacer(Modifier.width(14.dp))
                 Text(listOfNotNull(serverLabel.value.takeIf { req.channels == null }, engineName.value).joinToString(" · "),
                     color = Tc.faint, style = MaterialTheme.typography.labelSmall)
+                Spacer(Modifier.width(22.dp))
+                Clock()
             }
             // bottom
             Column(Modifier.align(Alignment.BottomCenter).fillMaxWidth().padding(horizontal = 28.dp, vertical = 20.dp)) {
@@ -978,6 +982,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                             modifier = Modifier.weight(1f).padding(horizontal = 12.dp),
                         )
                         Text(fmt(dur.value), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                        EndsAt()
                     }
                 }
                 Row(Modifier.fillMaxWidth(), verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -1013,6 +1018,30 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         }
     }
 
+    /** The time of day, top right; follows the phone/TV's 12- or 24-hour setting. */
+    @Composable
+    private fun Clock() {
+        var now by remember { mutableStateOf(System.currentTimeMillis()) }
+        LaunchedEffect(Unit) { while (true) { now = System.currentTimeMillis(); delay(10_000) } }
+        val text = remember(now / 60_000) { android.text.format.DateFormat.getTimeFormat(this@PlayerActivity).format(java.util.Date(now)) }
+        Text(text, color = Color.White, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold)
+    }
+
+    /** "Ends at 11:31 PM": when the video will finish at the current speed. */
+    @Composable
+    private fun EndsAt() {
+        val d = dur.value
+        if (d <= 0L || live.value) return
+        val left = ((d - pos.value).coerceAtLeast(0) / speed.value.coerceAtLeast(0.25f)).toLong()
+        val end = System.currentTimeMillis() + left
+        val text = remember(end / 60_000) { android.text.format.DateFormat.getTimeFormat(this@PlayerActivity).format(java.util.Date(end)) }
+        Spacer(Modifier.width(14.dp))
+        Box(Modifier.width(1.dp).height(14.dp).background(Color.White.copy(alpha = 0.25f)))
+        Spacer(Modifier.width(14.dp))
+        Text("Ends at ", color = Tc.muted, style = MaterialTheme.typography.labelLarge)
+        Text(text, color = Color.White, style = MaterialTheme.typography.labelLarge, fontWeight = FontWeight.Bold)
+    }
+
     /** Focusable progress bar for remotes: ◀ ▶ seek (hold to go faster), OK = play/pause. */
     @Composable
     private fun TvSeekBar() {
@@ -1027,6 +1056,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                 if (focused) Text("◀ ▶ to seek · hold to go faster", color = Tc.muted, style = MaterialTheme.typography.labelSmall)
                 Spacer(Modifier.weight(1f))
                 Text("-" + fmt((dur.value - pos.value).coerceAtLeast(0)), color = Color.White, style = MaterialTheme.typography.labelLarge)
+                EndsAt()
             }
             Spacer(Modifier.height(8.dp))
             Box(

@@ -45,6 +45,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.combinedClickable
 import androidx.compose.ui.input.key.Key
@@ -510,6 +511,8 @@ fun PillButton(
     primary: Boolean = false,
     small: Boolean = false,
     modifier: Modifier = Modifier,
+    /** a thin line inside the button showing how far you got (Resume) */
+    progress: Float? = null,
 ) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
@@ -518,6 +521,8 @@ fun PillButton(
         primary -> Tc.accent
         else -> Color.White.copy(alpha = 0.13f)
     }
+    val lineTrack = if (focused) Color.Black.copy(alpha = 0.15f) else Color.White.copy(alpha = 0.3f)
+    val lineFill = if (focused || !primary) Tc.accent else Color.White
     val fg = if (focused) Color.Black else Color.White
     val lift = animateFloatAsState(if (focused) 1.05f else 1f, androidx.compose.animation.core.tween(150), label = "lift")
     Row(
@@ -525,6 +530,12 @@ fun PillButton(
             .graphicsLayer { scaleX = lift.value; scaleY = lift.value }
             .clip(RoundedCornerShape(50))
             .background(bg)
+            .then(if (progress == null) Modifier else Modifier.drawBehind {
+                val inset = 18.dp.toPx(); val h = 3.dp.toPx(); val y = size.height - 6.dp.toPx() - h
+                val w = size.width - inset * 2
+                drawRoundRect(lineTrack, androidx.compose.ui.geometry.Offset(inset, y), androidx.compose.ui.geometry.Size(w, h), androidx.compose.ui.geometry.CornerRadius(h / 2))
+                drawRoundRect(lineFill, androidx.compose.ui.geometry.Offset(inset, y), androidx.compose.ui.geometry.Size(w * progress.coerceIn(0.02f, 1f), h), androidx.compose.ui.geometry.CornerRadius(h / 2))
+            })
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = if (small) 12.dp else 20.dp, vertical = if (small) 6.dp else 11.dp),
         verticalAlignment = Alignment.CenterVertically,
