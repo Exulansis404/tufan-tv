@@ -183,6 +183,8 @@ object Nav {
             store.removeHistory(h.item); if (markWatched) store.markItemWatched(h.item); return
         }
         FocusMemory.restoring.value = true
+        // move the highlight now, while the pop-up menu is still there, so it never has nowhere to go
+        nbKey?.let { req(it) }?.let { runCatching { it.requestFocus() }; FocusMemory.last[screen] = "cw/$nbKey" }
         resumeScope.launch {
             try {
                 kotlinx.coroutines.android.awaitFrame() // let the pop-up menu close first

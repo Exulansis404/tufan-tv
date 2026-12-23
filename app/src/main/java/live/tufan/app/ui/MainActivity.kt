@@ -232,6 +232,14 @@ private fun Root() {
                     if (t != null) runCatching { t.requestFocus() }
                 }
             }
+            // When a highlighted element disappears (a pop-up closes, a card is removed, a list reloads), Android
+            // asks for a new highlight. Without this the top-left element wins, which is the side menu's Home.
+            .focusProperties {
+                enter = {
+                    if (!tv) androidx.compose.ui.focus.FocusRequester.Default
+                    else FocusMemory.usable(FocusMemory.current) ?: FocusMemory.target(Nav.screenKey()) ?: androidx.compose.ui.focus.FocusRequester.Default
+                }
+            }
             .focusGroup()
             .onPreviewKeyEvent { ev ->
                 // Holding a direction on the remote fires ~20 repeats a second; pace them so lists

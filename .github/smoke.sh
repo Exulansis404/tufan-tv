@@ -26,24 +26,36 @@ adb shell am force-stop live.tufan.app
 adb shell am start -W -n $A --es tab Home --ez forceTv true --ez demoHistory true
 sleep 12
 adb exec-out screencap -p > smoke/tv-cw-0.png
+adb shell log -t TufanFocus CW-START
+# 1: Menu key -> Remove (Bravo)
 adb shell input keyevent DPAD_RIGHT; sleep 1
 adb shell input keyevent MENU; sleep 1.5
 adb exec-out screencap -p > smoke/tv-cw-menu.png
 adb shell input keyevent DPAD_CENTER; sleep 2
 adb exec-out screencap -p > smoke/tv-cw-1.png
+# 2: hold OK -> Remove on the last card (Delta)
 adb shell input keyevent DPAD_RIGHT; sleep 1
 adb shell input keyevent --longpress DPAD_CENTER; sleep 1.5
 adb shell input keyevent DPAD_CENTER; sleep 2
 adb exec-out screencap -p > smoke/tv-cw-2.png
+# 3: open the menu and Cancel
+adb shell input keyevent MENU; sleep 1.5
+adb shell input keyevent DPAD_DOWN; sleep 0.5
+adb shell input keyevent DPAD_DOWN; sleep 0.5
+adb shell input keyevent DPAD_CENTER; sleep 2
+adb exec-out screencap -p > smoke/tv-cw-3.png
+# 4: remove the first card
 adb shell input keyevent DPAD_LEFT; sleep 1
 adb shell input keyevent MENU; sleep 1.5
 adb shell input keyevent DPAD_CENTER; sleep 2
-adb exec-out screencap -p > smoke/tv-cw-3.png
-adb shell input keyevent MENU; sleep 1.5
-adb shell input keyevent DPAD_CENTER; sleep 2
 adb exec-out screencap -p > smoke/tv-cw-4.png
-adb logcat -d | grep -E "TufanFocus" > smoke/cw-focus.txt || true
+adb shell log -t TufanFocus CW-END
+adb logcat -d | sed -n '/CW-START/,/CW-END/p' | grep -E "TufanFocus" | grep -v "^\s*at " > smoke/cw-focus.txt || true
 cat smoke/cw-focus.txt
+if grep -q "side menu got focus" smoke/cw-focus.txt; then
+  echo "::error::Removing from Continue watching moved the highlight to the side menu"
+  exit 1
+fi
 # browsing the rows on Home
 adb shell am force-stop live.tufan.app
 adb shell am start -W -n $A --es tab Home --ez forceTv true
