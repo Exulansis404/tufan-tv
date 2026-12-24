@@ -1,0 +1,6 @@
+• Search by actor: type a name like "Shakib Khan" to see their movies and shows on the servers
+• Search forgives spelling: "Toofan" finds "Tufan"
+• Live TV: press 0 in the player to flip back to the channel you were just on
+• The player shows the time and when the video will end
+• Title pages: Resume shows where you stopped, plus a Start over button
+• Removing from Continue watching no longer jumps to the side menu

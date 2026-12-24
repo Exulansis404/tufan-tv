@@ -91,15 +91,18 @@ fun SearchScreen() {
     val kb = LocalSoftwareKeyboardController.current
     var query by rememberSaveable { mutableStateOf(lastQuery) }
     var result by remember { mutableStateOf(lastResult) }
+    var actor by remember { mutableStateOf<Pair<String, List<MediaItem>>?>(null) }
     var loading by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     val focus = remember { FocusRequester() }
 
     fun run(q: String, debounce: Boolean) {
         job?.cancel()
+        actor = null
         if (q.isBlank()) { result = null; loading = false; return }
         job = scope.launch {
             if (debounce) delay(650)
+            if (q.trim().length >= 4) launch { actor = runCatching { Catalog.actorSearch(q) }.getOrNull() }
             loading = true
             val r = runCatching { Catalog.search(q) }.getOrNull()
             result = r; lastResult = r; lastQuery = q
@@ -223,7 +226,7 @@ fun SearchScreen() {
         if (loading) item { Loading() }
         val r = result
         if (r != null && !loading) {
-            if (r.titles.isEmpty() && r.files.isEmpty() && r.channels.isEmpty()) item { Message("No results for “$query”.") }
+            if (r.titles.isEmpty() && r.files.isEmpty() && r.channels.isEmpty() && actor == null) item { Message("No results for “$query”.") }
             if (r.channels.isNotEmpty()) item {
                 Column {
                     SectionTitle("Channels")
@@ -232,6 +235,10 @@ fun SearchScreen() {
                     }
                 }
             }
+            r.didYouMean?.let { alt ->
+                item { Text("Showing results for “$alt”", color = Tc.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(horizontal = screenPad(), vertical = 4.dp)) }
+            }
+            actor?.let { (name, list) -> item { ItemRow("Movies & shows with $name", list, onItem = { openResult(it) }) } }
             val movies = r.titles.filter { it.kind == Kind.MOVIE }
             val series = r.titles.filter { it.kind == Kind.SERIES }
             if (movies.isNotEmpty()) item { ItemRow("Movies", movies, onItem = { openResult(it) }) }

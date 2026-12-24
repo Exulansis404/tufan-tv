@@ -327,7 +327,10 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         channelIndex.value = idx
         streamIndex = 0
         val ch = list[idx]
+        val was = req.channels?.let { Store.lastChannel }
+        if (was != null && was != ch.key) prevChannelKey = was
         Store.lastChannel = ch.key
+        Store.addRecentChannel(ch.key)
         title.value = ch.name
         subtitle.value = "${ch.group} · Live"
         channelLogo.value = ch.logo
@@ -713,7 +716,26 @@ class PlayerActivity : ComponentActivity(), EngineListener {
     }
 
     /** Remote number keys: type a channel number, it switches after a short pause. */
+    /** The channel before this one, for 0 = flip back (like a cable remote). */
+    private var prevChannelKey: String? = null
+
+    private fun flipBack() {
+        val key = prevChannelKey ?: run { flash("No previous channel yet"); return }
+        lifecycleScope.launch {
+            var list = req.channels.orEmpty()
+            var i = list.indexOfFirst { it.key == key }
+            if (i < 0) {
+                list = runCatching { Catalog.channels() }.getOrDefault(emptyList())
+                i = list.indexOfFirst { it.key == key }
+                if (i >= 0) req = req.copy(channels = list, channelIndex = i)
+            }
+            if (i >= 0) { flash("Back to ${list[i].name}"); playChannel(i) } else flash("That channel isn't available right now")
+        }
+    }
+
     private fun typeDigit(d: Int) {
+        // 0 on its own flips back to the previous channel; inside a number it's just a digit (10, 20, 105...)
+        if (d == 0 && digits.value.isEmpty()) { flipBack(); return }
         digits.value = (digits.value + d).takeLast(3)
         digitJob?.cancel()
         digitJob = lifecycleScope.launch {

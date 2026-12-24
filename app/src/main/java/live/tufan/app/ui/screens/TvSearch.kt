@@ -105,6 +105,7 @@ fun TvSearchScreen() {
     val kb = LocalSoftwareKeyboardController.current
     var query by rememberSaveable { mutableStateOf(tvLastQuery) }
     var result by remember { mutableStateOf(tvLastResult) }
+    var actor by remember { mutableStateOf<Pair<String, List<live.tufan.app.model.MediaItem>>?>(null) }
     var loading by remember { mutableStateOf(false) }
     var job by remember { mutableStateOf<Job?>(null) }
     var numbers by remember { mutableStateOf(false) }
@@ -117,10 +118,13 @@ fun TvSearchScreen() {
     fun run(q: String, debounce: Boolean) {
         job?.cancel()
         tvLastQuery = q
+        actor = null
         if (q.isBlank()) { result = null; tvLastResult = null; loading = false; return }
         job = scope.launch {
             // a short pause so quick key presses become one search; the search itself runs off the main thread
             if (debounce) delay(320)
+            // an actor's name: their films on the servers arrive as their own row, without holding up the results
+            if (q.trim().length >= 4) launch { actor = runCatching { Catalog.actorSearch(q) }.getOrNull() }
             loading = true
             val r = runCatching { Catalog.search(q) }.getOrNull()
             result = r; tvLastResult = r
@@ -254,8 +258,12 @@ fun TvSearchScreen() {
                 }
                 if (loading && r == null) item(key = "loading") { Loading() }
                 if (r != null) {
-                    if (r.titles.isEmpty() && r.channels.isEmpty() && r.files.isEmpty() && !loading)
+                    if (r.titles.isEmpty() && r.channels.isEmpty() && r.files.isEmpty() && !loading && actor == null)
                         item(key = "none") { Message("No results for “$query”.") }
+                    r.didYouMean?.let { alt ->
+                        item(key = "dym") { Text("Showing results for “$alt”", color = Tc.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(start = 28.dp, bottom = 6.dp)) }
+                    }
+                    actor?.let { (name, list) -> item(key = "actor") { ItemRow("Movies & shows with $name", list.take(30), onItem = { openResult(it) }) } }
                     val movies = r.titles.filter { it.kind == Kind.MOVIE }
                     val series = r.titles.filter { it.kind == Kind.SERIES }
                     if (movies.isNotEmpty()) item(key = "movies") { ItemRow("Movies", movies.take(30), onItem = { openResult(it) }) }

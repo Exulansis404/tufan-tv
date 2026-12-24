@@ -194,4 +194,46 @@ object Meta {
             }
         }.getOrDefault(emptyList())
     }
+
+    /** A film or show an actor appears in (from TMDB). */
+    data class Credit(val title: String, val year: String?, val kind: Kind)
+
+    /**
+     * If [typed] is an actor's name, their best-known films and shows (most popular first).
+     * Null when it doesn't look like a person, so a title search never turns into an actor search by accident.
+     */
+    suspend fun actorCredits(typed: String): Pair<String, List<Credit>>? {
+        val key = Store.tmdbKey.value
+        val q = typed.trim()
+        if (key.isBlank() || q.length < 4) return null
+        return runCatching {
+            val res = Http.json("https://api.themoviedb.org/3/search/person?api_key=$key&query=${Urls.encode(q)}").optJSONArray("results") ?: return null
+            val p = (0 until res.length()).mapNotNull { res.optJSONObject(it) }
+                .firstOrNull { it.optString("known_for_department") == "Acting" } ?: return null
+            val name = p.optString("name")
+            // every word typed must start a word of the name ("shakib" -> Shakib Khan; "khan" alone -> no)
+            fun words(x: String) = x.lowercase().split(Regex("""[^\p{L}0-9]+""")).filter { it.isNotEmpty() }
+            val nw = words(name); val qw = words(q)
+            if (qw.isEmpty() || !qw.all { w -> nw.any { it.startsWith(w) } } || qw.size < minOf(2, nw.size) && qw.first().length < 5) return null
+            if (p.optDouble("popularity", 0.0) < 1.0) return null
+            val cast = Http.json("https://api.themoviedb.org/3/person/${p.optInt("id")}/combined_credits?api_key=$key").optJSONArray("cast") ?: return null
+            val skipTv = setOf(10763, 10764, 10767) // news, reality, talk shows
+            val credits = (0 until cast.length()).mapNotNull { cast.optJSONObject(it) }
+                .filter { c ->
+                    val g = c.optJSONArray("genre_ids")
+                    val tv = c.optString("media_type") == "tv"
+                    !(tv && g != null && (0 until g.length()).any { g.optInt(it) in skipTv })
+                }
+                .sortedByDescending { it.optDouble("popularity", 0.0) }
+                .mapNotNull { c ->
+                    val tv = c.optString("media_type") == "tv"
+                    val t = (if (tv) c.optString("name") else c.optString("title")).ifBlank { return@mapNotNull null }
+                    val y = (if (tv) c.optString("first_air_date") else c.optString("release_date")).take(4).takeIf { it.length == 4 }
+                    Credit(t, y, if (tv) Kind.SERIES else Kind.MOVIE)
+                }
+                .distinctBy { Names.titleKey(it.title) }
+                .take(16)
+            if (credits.isEmpty()) null else name to credits
+        }.getOrNull()
+    }
 }

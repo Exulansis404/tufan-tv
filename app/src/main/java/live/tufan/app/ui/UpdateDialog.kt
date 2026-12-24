@@ -62,7 +62,9 @@ fun UpdateDialog() {
             Text("Version ${info.versionName} · you have ${BuildConfig.VERSION_NAME}", color = Tc.muted, style = MaterialTheme.typography.bodyMedium)
             if (info.notes.isNotBlank()) {
                 Spacer(Modifier.height(10.dp))
-                Text(info.notes.replace("*", ""), color = Tc.text.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium, maxLines = 6)
+                Text("What's new", style = MaterialTheme.typography.titleSmall)
+                Spacer(Modifier.height(4.dp))
+                Text(info.notes.replace("*", ""), color = Tc.text.copy(alpha = 0.85f), style = MaterialTheme.typography.bodyMedium, maxLines = 9)
             }
             Updater.progress.value?.let { p ->
                 Spacer(Modifier.height(14.dp))

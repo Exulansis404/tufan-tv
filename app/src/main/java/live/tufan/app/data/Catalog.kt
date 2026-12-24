@@ -10,6 +10,7 @@ import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.sync.Mutex
 import kotlinx.coroutines.sync.withLock
+import kotlinx.coroutines.sync.withPermit
 import kotlinx.coroutines.withTimeoutOrNull
 import live.tufan.app.model.Detail
 import live.tufan.app.model.Kind
@@ -300,16 +301,52 @@ object Catalog {
 
     // ------------------------------------------------------------ search
 
-    data class SearchResult(val titles: List<MediaItem>, val files: List<MediaItem>, val channels: List<Channel>)
+    data class SearchResult(
+        val titles: List<MediaItem>, val files: List<MediaItem>, val channels: List<Channel>,
+        /** set when nothing matched the spelling typed, and these are the results for a close title instead */
+        val didYouMean: String? = null,
+    )
 
     suspend fun search(query: String): SearchResult = kotlinx.coroutines.withContext(Dispatchers.Default) {
-        awaitChecked()
         val q = query.trim()
-        val chJob = async { runCatching { channels() }.getOrDefault(emptyList()) }
+        val first = searchCore(q)
+        if (first.titles.size >= 2 || q.length < 3) return@withContext first
+        // Few or no matches: the title may be spelled another way ("Toofan" / "Tufan"). IMDb's suggestions
+        // forgive spelling, so try the closest titles it knows and keep the first that is on the servers.
+        val alts = runCatching { Meta.suggestTitles(q) }.getOrDefault(emptyList())
+            .map { it.trim() }.filter { Names.titleKey(it) != Names.titleKey(q) }.distinctBy { Names.titleKey(it) }.take(3)
+        for (alt in alts) {
+            val r = runCatching { searchCore(alt, extras = false) }.getOrNull() ?: continue
+            val hits = r.titles.filter { Names.titleKey(it.title).contains(Names.titleKey(alt).take(6)) }
+            if (hits.isNotEmpty()) {
+                return@withContext first.copy(titles = (hits + first.titles).distinctBy { it.key }, didYouMean = alt)
+            }
+        }
+        first
+    }
+
+    /** "Movies with Shakib Khan": an actor's films and shows that are on the servers (null if [query] isn't an actor). */
+    suspend fun actorSearch(query: String): Pair<String, List<MediaItem>>? = kotlinx.coroutines.withContext(Dispatchers.Default) {
+        val (name, credits) = Meta.actorCredits(query) ?: return@withContext null
+        val gate = kotlinx.coroutines.sync.Semaphore(4)
+        val found = credits.map { c ->
+            async {
+                gate.withPermit {
+                    val r = withTimeoutOrNull(15_000) { runCatching { searchCore(c.title, extras = false) }.getOrNull() } ?: return@withPermit null
+                    r.titles.firstOrNull { it.kind == c.kind && Names.titleKey(it.title) == Names.titleKey(c.title) && yearsMatch(it.year, c.year) }
+                }
+            }
+        }.awaitAll().filterNotNull().distinctBy { it.key }
+        if (found.isEmpty()) null else name to found
+    }
+
+    private suspend fun searchCore(q: String, extras: Boolean = true): SearchResult = kotlinx.coroutines.coroutineScope {
+        awaitChecked()
+        val chJob = async { if (extras) runCatching { channels() }.getOrDefault(emptyList()) else emptyList() }
         val jobs = vodSources.filter { usable(it.id) }.map { s ->
             async { withTimeoutOrNull(12000) { runCatching { s.search(q) }.getOrNull() } ?: emptyList() }
         }
-        val fileJob = async { if (usable(files.id)) withTimeoutOrNull(12000) { runCatching { files.search(q) }.getOrNull() } ?: emptyList() else emptyList() }
+        val fileJob = async { if (extras && usable(files.id)) withTimeoutOrNull(12000) { runCatching { files.search(q) }.getOrNull() } ?: emptyList() else emptyList() }
         val lists = jobs.awaitAll()
         val merged = LinkedHashMap<String, MediaItem>()
         val byTitle = HashMap<String, MutableList<String>>()   // title key -> merged keys, so merging stays fast with big lists

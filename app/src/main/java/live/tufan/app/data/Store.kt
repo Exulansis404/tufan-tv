@@ -258,6 +258,29 @@ object Store {
         prefs.edit().putString("favch", JSONArray(favChannels.toList()).toString()).apply()
     }
 
+    /** The last 8 channels watched, newest first: channel key to when (ms). */
+    val recentChannels = androidx.compose.runtime.mutableStateListOf<Pair<String, Long>>()
+    private fun loadRecentChannels() {
+        recentChannels.clear()
+        runCatching {
+            val a = org.json.JSONArray(prefs.getString("recentch", "[]"))
+            for (i in 0 until a.length()) a.optJSONObject(i)?.let { o -> recentChannels += o.optString("k") to o.optLong("t") }
+        }
+    }
+    fun addRecentChannel(key: String) {
+        if (recentChannels.isEmpty() && prefs.contains("recentch")) loadRecentChannels()
+        recentChannels.removeAll { it.first == key }
+        recentChannels.add(0, key to System.currentTimeMillis())
+        while (recentChannels.size > 8) recentChannels.removeAt(recentChannels.lastIndex)
+        val a = org.json.JSONArray()
+        recentChannels.forEach { (k, t) -> a.put(org.json.JSONObject().put("k", k).put("t", t)) }
+        prefs.edit().putString("recentch", a.toString()).apply()
+    }
+    fun recentChannelList(): List<Pair<String, Long>> {
+        if (recentChannels.isEmpty() && prefs.contains("recentch")) loadRecentChannels()
+        return recentChannels.toList()
+    }
+
     var lastChannel: String?
         get() = prefs.getString("lastch", null)
         set(v) { prefs.edit().putString("lastch", v).apply() }
