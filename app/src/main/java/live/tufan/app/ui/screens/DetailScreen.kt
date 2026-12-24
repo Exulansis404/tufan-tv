@@ -68,6 +68,7 @@ import live.tufan.app.ui.components.Chip
 import live.tufan.app.ui.components.Loading
 import live.tufan.app.ui.components.Message
 import live.tufan.app.ui.components.PillButton
+import live.tufan.app.ui.components.ItemRow
 import live.tufan.app.ui.components.Poster
 import live.tufan.app.ui.components.screenPad
 import live.tufan.app.ui.components.tvEntry

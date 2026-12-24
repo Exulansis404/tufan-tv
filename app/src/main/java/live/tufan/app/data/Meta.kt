@@ -248,7 +248,7 @@ object Meta {
             val found = pickTmdb(Http.json("https://api.themoviedb.org/3/search/$type?api_key=$key&query=${Urls.encode(clean)}$yp").optJSONArray("results"), clean, year)
                 ?: return emptyList()
             val id = found.optInt("id")
-            fun list(what: String) = Http.json("https://api.themoviedb.org/3/$type/$id/$what?api_key=$key").optJSONArray("results")
+            suspend fun list(what: String) = Http.json("https://api.themoviedb.org/3/$type/$id/$what?api_key=$key").optJSONArray("results")
             val arr = list("recommendations")?.takeIf { it.length() > 0 } ?: list("similar") ?: return emptyList()
             (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.mapNotNull { c ->
                 val t = (if (type == "tv") c.optString("name") else c.optString("title")).ifBlank { return@mapNotNull null }
