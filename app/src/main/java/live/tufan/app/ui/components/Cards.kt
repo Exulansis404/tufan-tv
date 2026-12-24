@@ -263,12 +263,22 @@ fun posterWidth(): Dp = if (LocalIsTv.current) 138.dp else 112.dp
 
 @Composable
 fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifier, width: Dp = posterWidth(), onFocus: ((Boolean) -> Unit)? = null, focusKey: String? = item.key, entry: Boolean = false) {
-    val onHome = LocalScreenKey.current == "Home"
+    val screen = LocalScreenKey.current
+    val onHome = screen == "Home"
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
     Column(modifier.width(width)) {
         FocusCard(onClick, Modifier.tvEntry(entry).fillMaxWidth().aspectRatio(2f / 3f), onFocus = { f ->
             onFocus?.invoke(f)
             if (f && onHome) HomeBackdrop.request(item)
-        }, focusKey = focusKey) { _ ->
+        }, focusKey = focusKey, onLongClick = {
+            // hold OK on any poster: add it to My List, or take it off
+            if (Store.isFavorite(item)) Nav.showMenu(item.title, "Remove from My List" to {
+                val inMyListRow = focusKey?.startsWith("My List/") == true
+                if (inMyListRow) Nav.removeKeepingFocus(screen, "My List/", Store.favorites.map { it.key }, item.key, fm) { Store.toggleFavorite(item) }
+                else Store.toggleFavorite(item)
+            })
+            else Nav.showMenu(item.title, "Add to My List" to { Store.toggleFavorite(item) })
+        }) { _ ->
             Poster(item, Modifier.fillMaxSize())
             val badge = item.quality ?: if (item.kind == Kind.SERIES) "SERIES" else null
             if (badge != null) {
@@ -410,7 +420,7 @@ fun ChannelLogo(ch: Channel, modifier: Modifier = Modifier, focused: Boolean = f
 
 /** Square "glass" channel tile: logo on a semi-transparent panel, number + favourite star. */
 @Composable
-fun ChannelCard(ch: Channel, onClick: () -> Unit, modifier: Modifier = Modifier, number: Int? = null, focusKey: String? = "ch/" + ch.key, entry: Boolean = false, onFocus: ((Boolean) -> Unit)? = null) {
+fun ChannelCard(ch: Channel, onClick: () -> Unit, modifier: Modifier = Modifier, number: Int? = null, focusKey: String? = "ch/" + ch.key, entry: Boolean = false, onFocus: ((Boolean) -> Unit)? = null, sub: String? = null) {
     val w = if (LocalIsTv.current) 150.dp else 112.dp
     val accent = groupColor(ch.group)
     val fav = Store.favChannels.contains(ch.key)
@@ -447,15 +457,17 @@ fun ChannelCard(ch: Channel, onClick: () -> Unit, modifier: Modifier = Modifier,
         Row(verticalAlignment = Alignment.CenterVertically) {
             Box(Modifier.size(6.dp).background(accent, RoundedCornerShape(50)))
             Spacer(Modifier.width(5.dp))
-            Text(ch.group, style = MaterialTheme.typography.bodySmall, color = Tc.muted, maxLines = 1)
+            Text(sub ?: ch.group, style = MaterialTheme.typography.bodySmall, color = Tc.muted, maxLines = 1)
         }
     }
 }
 
 @Composable
-fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null) {
+fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = null, onAction: (() -> Unit)? = null, note: String? = null) {
     Row(modifier.fillMaxWidth().padding(horizontal = screenPad(), vertical = 6.dp), verticalAlignment = Alignment.CenterVertically) {
-        Text(text, style = MaterialTheme.typography.titleLarge, color = Tc.text, modifier = Modifier.weight(1f))
+        Text(text, style = MaterialTheme.typography.titleLarge, color = Tc.text)
+        if (note != null) Text("   $note", style = MaterialTheme.typography.bodySmall, color = Tc.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Spacer(Modifier.weight(1f))
         if (action != null && onAction != null) {
             PillButton(action, onClick = onAction, small = true)
         }
@@ -466,16 +478,17 @@ fun SectionTitle(text: String, modifier: Modifier = Modifier, action: String? = 
 fun screenPad(): Dp = if (LocalIsTv.current) 40.dp else 16.dp
 
 @Composable
-fun ItemRow(title: String, items: List<MediaItem>, onItem: (MediaItem) -> Unit, onMore: (() -> Unit)? = null, entry: Boolean = false) {
+fun ItemRow(title: String, items: List<MediaItem>, onItem: (MediaItem) -> Unit, onMore: (() -> Unit)? = null, entry: Boolean = false, id: String? = null, note: String? = null) {
     if (items.isEmpty()) return
     val tv = LocalIsTv.current
     Column(Modifier.padding(vertical = if (tv) 4.dp else 8.dp)) {
         // on TV "See all" is a tile at the end of the row, so up/down never lands on a stray button
-        SectionTitle(title, action = if (onMore != null && !tv) "See all" else null, onAction = onMore)
+        SectionTitle(title, action = if (onMore != null && !tv) "See all" else null, onAction = onMore, note = note)
         TvRow(
             firstKey = title + "/" + items.first().key,
             contentPadding = PaddingValues(horizontal = screenPad(), vertical = if (tv) 14.dp else 8.dp),
             spacing = if (tv) 18.dp else 12.dp,
+            id = id,
         ) {
             itemsIndexed(items.distinctBy { it.key }, key = { _, m -> m.key }) { i, m -> PosterCard(m, onClick = { onItem(m) }, focusKey = title + "/" + m.key, entry = entry && i == 0) }
             if (tv && onMore != null) item(key = "__more") { EndTile("See all", Icons.AutoMirrored.Filled.ArrowForward, onMore, poster = true, focusKey = "$title/__more") }

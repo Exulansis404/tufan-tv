@@ -167,6 +167,9 @@ class PlayerActivity : ComponentActivity(), EngineListener {
     private val engineName = mutableStateOf("")
     private val live = mutableStateOf(false)
     private val fit = mutableStateOf(Fit.FIT)
+    /** Audio boost (louder, clearer dialogue), remembered per title; on Live TV it lasts for this session. */
+    private val boost = mutableStateOf(false)
+    private val boostFocused = mutableStateOf(false)
     private val speed = mutableStateOf(1f)
     private val queueIndex = mutableStateOf(0)
     private val channelIndex = mutableStateOf(0)
@@ -221,6 +224,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         val r = pending
         if (r == null) { finish(); return }
         req = r
+        boost.value = r.item?.let { Store.titlePrefs(it).boost } ?: false
         tv = MainActivity.isTv(this)
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
         hideSystemUi()
@@ -246,6 +250,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         val r = pending ?: return
         saveProgress()
         req = r
+        r.item?.let { Store.titlePrefs(it).boost }?.let { b -> if (b != boost.value) { boost.value = b; engine?.setBoost(b) } }
         if (req.channels != null) { channelIndex.value = req.channelIndex; playChannel(req.channelIndex) }
         else { queueIndex.value = req.index; playQueue(req.index, resume = !req.fromStart) }
     }
@@ -261,7 +266,8 @@ class PlayerActivity : ComponentActivity(), EngineListener {
 
     private fun newEngine(vlc: Boolean): PlayerEngine {
         engine?.release()
-        val e: PlayerEngine = if (vlc) VlcEngine(this) else ExoEngine(this)
+        val e: PlayerEngine = if (vlc) VlcEngine(this) else ExoEngine(this, boost.value)
+        e.setBoost(boost.value)
         e.listener = this
         e.attach(container)
         e.setFit(fit.value)
@@ -817,6 +823,21 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         resolveAndPlay(p, engine?.position ?: 0) { msg -> error.value = msg }
     }
 
+    private fun toggleBoost() {
+        val on = !boost.value
+        boost.value = on
+        req.item?.let { item -> Store.updateTitlePrefs(item) { it.copy(boost = on) } }
+        val e = engine
+        if (on && e is ExoEngine && e.mayPassThrough()) {
+            // Dolby/DTS may be going straight to the soundbar, where the boost can't reach it:
+            // restart this spot with the sound decoded here (a second of loading)
+            val p = current
+            val at = e.position
+            if (p != null) { newEngine(false); startPlayable(p, at) }
+        } else e?.setBoost(on)
+        flash(if (on) "Audio boost on · clearer dialogue" + (if (req.item != null) ", remembered for this title" else "") else "Audio boost off")
+    }
+
     fun switchEngine() {
         val p = current ?: return
         val at = engine?.position ?: 0
@@ -1018,12 +1039,23 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                         Spacer(Modifier.width(6.dp))
                         NextPill { saveProgress(finished = true); playQueue(queueIndex.value + 1, false) }
                     }
-                    Spacer(Modifier.weight(1f))
+                    // what Audio boost does, shown in the empty middle of the row while it's highlighted
+                    Box(Modifier.weight(1f).padding(end = 20.dp), contentAlignment = Alignment.CenterEnd) {
+                        if (boostFocused.value && tv) Text(
+                            androidx.compose.ui.text.buildAnnotatedString {
+                                pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)); append("Audio boost"); pop()
+                                append(" · makes quiet movies louder and dialogue clearer")
+                            },
+                            color = Tc.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 18.dp),
+                        )
+                    }
                     if (isLive) CtlButton(Icons.Filled.List, "Channels") { panel.value = Panel.CHANNELS }
                     else if (req.queue.size > 1) CtlButton(Icons.Filled.List, "Episodes") { panel.value = Panel.EPISODES }
                     if (!isLive && (req.servers.size > 1 || (req.episodeNums != null && req.seriesAlts.isNotEmpty())))
                         CtlButton(Icons.Filled.Dns, "Servers") { panel.value = Panel.SERVERS }
                     CtlButton(Icons.Filled.Audiotrack, "Audio") { panel.value = Panel.AUDIO }
+                    BoostButton()
                     CtlButton(Icons.Filled.Subtitles, "Subtitles") { panel.value = Panel.SUBS }
                     if (!isLive) CtlButton(Icons.Filled.Speed, "Speed") { panel.value = Panel.SPEED }
                     CtlButton(Icons.Filled.AspectRatio, "Picture") { panel.value = Panel.FIT }
@@ -1129,6 +1161,36 @@ class PlayerActivity : ComponentActivity(), EngineListener {
             // a fixed-height label slot, so the row never shifts when a label appears
             Box(Modifier.height(18.dp).padding(top = 4.dp)) {
                 if (focused && tv) Text(label, color = Color.White, style = MaterialTheme.typography.labelSmall)
+            }
+        }
+    }
+
+    /** Audio boost: a round button like the others, with a small on/off switch inside. */
+    @Composable
+    private fun BoostButton() {
+        val interaction = remember { MutableInteractionSource() }
+        val focused by interaction.collectIsFocusedAsState()
+        LaunchedEffect(focused) { boostFocused.value = focused; if (focused) lastInteraction = System.currentTimeMillis() }
+        val lift = animateFloatAsState(if (focused) 1.08f else 1f, tween(150), label = "lift")
+        val on = boost.value
+        val knob by androidx.compose.animation.core.animateDpAsState(if (on) 12.dp else 2.dp, tween(160), label = "knob")
+        val track = if (on) Tc.accent else if (focused) Color.Black.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.35f)
+        Column(horizontalAlignment = Alignment.CenterHorizontally) {
+            Box(
+                Modifier.graphicsLayer { scaleX = lift.value; scaleY = lift.value }
+                    .clip(RoundedCornerShape(50))
+                    .background(if (focused) Color.White else Color.Transparent)
+                    .clickable(interactionSource = interaction, indication = null) { lastInteraction = System.currentTimeMillis(); toggleBoost() }
+                    .padding(10.dp)
+                    .size(24.dp),
+                contentAlignment = Alignment.Center,
+            ) {
+                Box(Modifier.size(24.dp, 14.dp).clip(RoundedCornerShape(7.dp)).background(track)) {
+                    Box(Modifier.padding(start = knob, top = 2.dp).size(10.dp).clip(RoundedCornerShape(5.dp)).background(Color.White))
+                }
+            }
+            Box(Modifier.height(18.dp).padding(top = 4.dp)) {
+                if (focused && tv) Text("Audio boost", color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
         }
     }

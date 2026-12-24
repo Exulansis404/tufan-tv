@@ -107,6 +107,14 @@ fun DetailScreen(rawItem: MediaItem) {
     var seasonIdx by remember(item.key) { mutableStateOf(0) }
     var fav by remember(item.key) { mutableStateOf(Store.isFavorite(item)) }
     var active by remember(item.key) { mutableStateOf(item) }
+    // More like this: looked up after the page has loaded, so it never slows the page down
+    var more by remember(item.key) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    LaunchedEffect(item.key, detail != null) {
+        if (detail != null && more.isEmpty()) {
+            kotlinx.coroutines.delay(600)
+            more = runCatching { Catalog.moreLike(item) }.getOrDefault(emptyList())
+        }
+    }
 
     var switching by remember(item.key) { mutableStateOf(false) }
     LaunchedEffect(active.key) {
@@ -439,6 +447,12 @@ fun DetailScreen(rawItem: MediaItem) {
             }
             if (d != null && d.seasons.isEmpty() && d.versions.isEmpty() && alts.isEmpty() && error == null) {
                 item(key = "none") { Message("No playable stream was found for this title on its server.") }
+            }
+            // More like this: arrives last, at the bottom, so nothing above it moves
+            if (more.isNotEmpty()) item(key = "more") {
+                Column(Modifier.padding(top = 12.dp)) {
+                    ItemRow("More like this", more.take(16), onItem = { Nav.open(ctx, it) }, id = "more", note = "Only titles that are on your servers")
+                }
             }
         }
     }

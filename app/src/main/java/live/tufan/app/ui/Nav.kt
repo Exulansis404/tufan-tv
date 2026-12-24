@@ -221,6 +221,35 @@ object Nav {
         }
     }
 
+    /**
+     * Removes a card from a row (My List) without losing the highlight: the neighbour gets it first,
+     * then the card goes a frame later. Same idea as [removeContinue].
+     */
+    fun removeKeepingFocus(screen: String, prefix: String, keys: List<String>, key: String, fm: androidx.compose.ui.focus.FocusManager, remove: () -> Unit) {
+        fun req(k: String) = FocusMemory.usable(FocusMemory.live["$screen|$prefix$k"])
+        if (FocusMemory.live.isEmpty()) { remove(); return }
+        val i = keys.indexOf(key)
+        val nb = (keys.getOrNull(i + 1) ?: keys.getOrNull(i - 1))
+        FocusMemory.restoring.value = true
+        nb?.let { req(it) }?.let { runCatching { it.requestFocus() }; FocusMemory.last[screen] = "$prefix$nb" }
+        resumeScope.launch {
+            try {
+                kotlinx.coroutines.android.awaitFrame()
+                if (nb == null) {
+                    req(key)?.let { runCatching { it.requestFocus() } }
+                    kotlinx.coroutines.android.awaitFrame()
+                    runCatching { fm.moveFocus(androidx.compose.ui.focus.FocusDirection.Down) }
+                }
+                kotlinx.coroutines.android.awaitFrame()
+                remove()
+                repeat(8) {
+                    kotlinx.coroutines.delay(60)
+                    if (!FocusMemory.contentHasFocus && menu.value == null) (nb?.let { req(it) } ?: FocusMemory.target(screen))?.let { runCatching { it.requestFocus() } }
+                }
+            } finally { FocusMemory.restoring.value = false }
+        }
+    }
+
     /** Looks (once per app start) whether caught-up series in Continue watching have a new episode out. */
     private val checkedNew = HashSet<String>()
     fun checkNewEpisodes() {

@@ -236,4 +236,25 @@ object Meta {
             if (credits.isEmpty()) null else name to credits
         }.getOrNull()
     }
+
+    /** Titles like this one, from TMDB's recommendations (or "similar" when there are none). */
+    suspend fun similar(title: String, year: String?, kind: Kind): List<Credit> {
+        val key = Store.tmdbKey.value
+        if (key.isBlank()) return emptyList()
+        return runCatching {
+            val type = if (kind == Kind.SERIES) "tv" else "movie"
+            val clean = Names.tidyTitle(title)
+            val yp = if (year != null) (if (type == "tv") "&first_air_date_year=$year" else "&year=$year") else ""
+            val found = pickTmdb(Http.json("https://api.themoviedb.org/3/search/$type?api_key=$key&query=${Urls.encode(clean)}$yp").optJSONArray("results"), clean, year)
+                ?: return emptyList()
+            val id = found.optInt("id")
+            fun list(what: String) = Http.json("https://api.themoviedb.org/3/$type/$id/$what?api_key=$key").optJSONArray("results")
+            val arr = list("recommendations")?.takeIf { it.length() > 0 } ?: list("similar") ?: return emptyList()
+            (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.mapNotNull { c ->
+                val t = (if (type == "tv") c.optString("name") else c.optString("title")).ifBlank { return@mapNotNull null }
+                val y = (if (type == "tv") c.optString("first_air_date") else c.optString("release_date")).take(4).takeIf { it.length == 4 }
+                Credit(t, y, kind)
+            }.distinctBy { Names.titleKey(it.title) }.take(16)
+        }.getOrDefault(emptyList())
+    }
 }

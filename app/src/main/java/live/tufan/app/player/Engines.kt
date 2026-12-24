@@ -60,13 +60,18 @@ interface PlayerEngine {
     fun selectSubtitle(id: String?)
     fun setSpeed(speed: Float)
     fun setFit(fit: Fit)
+    /** Audio boost on/off (louder, clearer dialogue). */
+    fun setBoost(on: Boolean) {}
     fun release()
 }
 
 // ------------------------------------------------------------------ ExoPlayer
 
 @OptIn(UnstableApi::class)
-class ExoEngine(private val ctx: Context) : PlayerEngine {
+class ExoEngine(private val ctx: Context, boostAtStart: Boolean = false) : PlayerEngine {
+    /** Built so the sound is decoded here (never sent untouched to a soundbar), because Audio boost was on. */
+    val decodesItself = boostAtStart
+    private val boost = BoostProcessor().apply { enabled = boostAtStart }
     override val name = "Built-in"
     override var listener: EngineListener? = null
     private var view: PlayerView? = null
@@ -79,7 +84,18 @@ class ExoEngine(private val ctx: Context) : PlayerEngine {
 
     private val player: ExoPlayer = run {
         val ds = OkHttpDataSource.Factory(Http.media).setUserAgent(Http.UA)
-        val renderers = DefaultRenderersFactory(ctx)
+        val renderers = object : DefaultRenderersFactory(ctx) {
+            override fun buildAudioSink(context: Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink {
+                val b = androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                    .setAudioProcessors(arrayOf(boost))
+                    .setEnableFloatOutput(false)
+                    .setEnableAudioTrackPlaybackParams(enableAudioTrackPlaybackParams)
+                // with Audio boost on, Dolby/DTS is decoded here so the boost can work on it
+                @Suppress("DEPRECATION")
+                if (decodesItself) b.setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                return b.build()
+            }
+        }
             .setEnableDecoderFallback(true)
             .setExtensionRendererMode(DefaultRenderersFactory.EXTENSION_RENDERER_MODE_ON)
         // A bigger cushion: keep loading ahead (up to 2 minutes) so a short slowdown on the server
@@ -143,6 +159,20 @@ class ExoEngine(private val ctx: Context) : PlayerEngine {
 
     /** Silent playback, for the small live preview. */
     fun setMuted(muted: Boolean) { player.volume = if (muted) 0f else 1f }
+
+    override fun setBoost(on: Boolean) { boost.enabled = on }
+
+    /** True when the sound is Dolby/DTS that may be going straight to a soundbar (the boost can't reach it). */
+    fun mayPassThrough(): Boolean {
+        if (decodesItself) return false
+        val m = player.audioFormat?.sampleMimeType ?: return false
+        return m in setOf(
+            androidx.media3.common.MimeTypes.AUDIO_AC3, androidx.media3.common.MimeTypes.AUDIO_E_AC3,
+            androidx.media3.common.MimeTypes.AUDIO_E_AC3_JOC, androidx.media3.common.MimeTypes.AUDIO_AC4,
+            androidx.media3.common.MimeTypes.AUDIO_DTS, androidx.media3.common.MimeTypes.AUDIO_DTS_HD,
+            androidx.media3.common.MimeTypes.AUDIO_TRUEHD,
+        )
+    }
 
     override fun attach(container: FrameLayout) {
         val v = PlayerView(ctx).apply {
@@ -275,6 +305,9 @@ class VlcEngine(private val ctx: Context) : PlayerEngine {
         else -> listOf("--sub-text-scale=105")
     }
     private val mp = VlcPlayer(libVlc)
+
+    /** VLC decodes everything itself, so Audio boost is simply more volume (VLC goes up to 200%). */
+    override fun setBoost(on: Boolean) { runCatching { mp.volume = if (on) 160 else 100 } }
     private var layout: VLCVideoLayout? = null
     private var buffering = false
     private var lengthMs = 0L

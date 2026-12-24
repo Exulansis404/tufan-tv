@@ -233,19 +233,19 @@ object Store {
     // ------------------------------------------------------------ per-title preferences
 
     /** Remembered audio/subtitle language and server for a title (series keep them across episodes). */
-    data class TitlePrefs(val audio: String? = null, val subtitle: String? = null, val subtitlesOff: Boolean = false, val source: String? = null)
+    data class TitlePrefs(val audio: String? = null, val subtitle: String? = null, val subtitlesOff: Boolean = false, val source: String? = null, val boost: Boolean = false)
 
     private fun prefKey(item: MediaItem) = "tp:" + live.tufan.app.util.Names.titleKey(item.title)
 
     fun titlePrefs(item: MediaItem): TitlePrefs {
         val o = runCatching { JSONObject(prefs.getString(prefKey(item), "{}") ?: "{}") }.getOrNull() ?: return TitlePrefs()
-        return TitlePrefs(o.optString("a").ifBlank { null }, o.optString("s").ifBlank { null }, o.optBoolean("off"), o.optString("src").ifBlank { null })
+        return TitlePrefs(o.optString("a").ifBlank { null }, o.optString("s").ifBlank { null }, o.optBoolean("off"), o.optString("src").ifBlank { null }, o.optBoolean("b"))
     }
 
     fun updateTitlePrefs(item: MediaItem, f: (TitlePrefs) -> TitlePrefs) {
         val n = f(titlePrefs(item))
         prefs.edit().putString(prefKey(item), JSONObject().apply {
-            put("a", n.audio ?: ""); put("s", n.subtitle ?: ""); put("off", n.subtitlesOff); put("src", n.source ?: "")
+            put("a", n.audio ?: ""); put("s", n.subtitle ?: ""); put("off", n.subtitlesOff); put("src", n.source ?: ""); put("b", n.boost)
         }.toString()).apply()
     }
 

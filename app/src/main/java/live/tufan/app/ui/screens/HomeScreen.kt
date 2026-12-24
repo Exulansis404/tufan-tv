@@ -219,6 +219,10 @@ fun HomeScreen() {
                 }
             }
         }
+        // My List, right under Continue watching
+        if (Store.favorites.isNotEmpty()) item(key = "mylist") {
+            ItemRow("My List", Store.favorites.take(20), onItem = { Nav.open(ctx, it) }, onMore = { Nav.selectTab(Tab.MyList) }, id = "mylist")
+        }
         if (channels.isNotEmpty()) {
             item(key = "live") {
                 Column(Modifier.padding(vertical = 8.dp)) {

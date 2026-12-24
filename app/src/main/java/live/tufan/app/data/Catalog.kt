@@ -328,8 +328,20 @@ object Catalog {
     /** "Movies with Shakib Khan": an actor's films and shows that are on the servers (null if [query] isn't an actor). */
     suspend fun actorSearch(query: String): Pair<String, List<MediaItem>>? = kotlinx.coroutines.withContext(Dispatchers.Default) {
         val (name, credits) = Meta.actorCredits(query) ?: return@withContext null
+        val found = onServers(credits)
+        if (found.isEmpty()) null else name to found
+    }
+
+    /** "More like this": TMDB's suggestions for [item] that are actually on the servers. */
+    suspend fun moreLike(item: MediaItem): List<MediaItem> = kotlinx.coroutines.withContext(Dispatchers.Default) {
+        val credits = Meta.similar(item.title, item.year, item.kind)
+        onServers(credits).filter { Names.titleKey(it.title) != Names.titleKey(item.title) }
+    }
+
+    /** Looks each title up on the servers (4 at a time) and keeps the ones found, in the same order. */
+    private suspend fun onServers(credits: List<Meta.Credit>): List<MediaItem> = kotlinx.coroutines.coroutineScope {
         val gate = kotlinx.coroutines.sync.Semaphore(4)
-        val found = credits.map { c ->
+        credits.map { c ->
             async {
                 gate.withPermit {
                     val r = withTimeoutOrNull(15_000) { runCatching { searchCore(c.title, extras = false) }.getOrNull() } ?: return@withPermit null
@@ -337,7 +349,6 @@ object Catalog {
                 }
             }
         }.awaitAll().filterNotNull().distinctBy { it.key }
-        if (found.isEmpty()) null else name to found
     }
 
     private suspend fun searchCore(q: String, extras: Boolean = true): SearchResult = kotlinx.coroutines.coroutineScope {

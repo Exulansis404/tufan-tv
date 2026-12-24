@@ -1,6 +1,4 @@
-• Search by actor: type a name like "Shakib Khan" to see their movies and shows on the servers
-• Search forgives spelling: "Toofan" finds "Tufan"
-• Live TV: press 0 in the player to flip back to the channel you were just on
-• The player shows the time and when the video will end
-• Title pages: Resume shows where you stopped, plus a Start over button
-• Removing from Continue watching no longer jumps to the side menu
+• Audio boost in the player: makes quiet movies louder and dialogue clearer, remembered for each title
+• My List now shows on Home, right under Continue watching. Hold OK on any poster to add or remove it
+• More like this on title pages: similar titles that are on your servers
+• Live TV: a Recent group with your last 8 channels

@@ -33,6 +33,9 @@ import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.Row
+import androidx.compose.material3.Icon
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.History
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.sp
@@ -66,7 +69,8 @@ fun LiveScreen() {
     val scope = rememberCoroutineScope()
     var channels by remember { mutableStateOf(Feeds.channels ?: emptyList()) }
     var loading by remember { mutableStateOf(channels.isEmpty()) }
-    var group by remember { mutableStateOf("All") }
+    // Recent (your last 8 channels) opens first when there are any
+    var group by remember { mutableStateOf(if (live.tufan.app.data.Store.recentChannelList().isNotEmpty()) RECENT else "All") }
     fun load(force: Boolean) {
         loading = true
         scope.launch {
@@ -79,9 +83,13 @@ fun LiveScreen() {
     LaunchedEffect(Unit) { if (channels.isEmpty()) load(false) }
     val favKeys = live.tufan.app.data.Store.favChannels.toList()
     val favs = favKeys.mapNotNull { k -> channels.firstOrNull { it.key == k } }
-    val groups = (if (favs.isNotEmpty()) listOf("★ Favourites") else emptyList()) + listOf("All") +
+    val recentTimes = live.tufan.app.data.Store.recentChannels.toList().ifEmpty { live.tufan.app.data.Store.recentChannelList() }
+    val recent = recentTimes.mapNotNull { (k, _) -> channels.firstOrNull { it.key == k } }
+    val groups = (if (recent.isNotEmpty()) listOf(RECENT) else emptyList()) +
+        (if (favs.isNotEmpty()) listOf("★ Favourites") else emptyList()) + listOf("All") +
         ChannelGroups.order.filter { g -> channels.any { it.group == g } }
     val shown: List<Channel> = when (group) {
+        RECENT -> recent
         "All" -> channels
         "★ Favourites" -> favs
         else -> channels.filter { it.group == group }
@@ -179,7 +187,7 @@ private fun LiveGuideTv(
         Column(Modifier.width(190.dp).fillMaxHeight().padding(start = 18.dp, top = 26.dp, end = 10.dp)) {
             Text("Live TV", color = Color.White, fontSize = 24.sp, fontWeight = FontWeight.ExtraBold, modifier = Modifier.padding(start = 12.dp, bottom = 14.dp))
             androidx.compose.foundation.lazy.LazyColumn(verticalArrangement = Arrangement.spacedBy(2.dp)) {
-                items(groups) { g -> CategoryItem(g.removePrefix("★ "), g == group) { onGroup(g) } }
+                items(groups) { g -> CategoryItem(g.removePrefix("★ "), g == group, icon = if (g == RECENT) Icons.Filled.History else null) { onGroup(g) } }
                 item { Spacer(Modifier.height(10.dp)); CategoryItem("↻  Refresh", false, muted = true) { onRefresh() } }
             }
         }
@@ -211,7 +219,8 @@ private fun LiveGuideTv(
                 ) {
                     itemsIndexed(shown.distinctBy { it.key + it.group }, key = { _, c -> c.key + c.group }) { i, ch ->
                         ChannelCard(ch, { Nav.playChannel(ctx, ch, shown) }, Modifier.fillMaxWidth(), number = numbers[ch.key],
-                            focusKey = "ch/" + group + "/" + ch.key, entry = i == 0, onFocus = { f -> if (f) focused = ch })
+                            focusKey = "ch/" + group + "/" + ch.key, entry = i == 0, onFocus = { f -> if (f) focused = ch },
+                            sub = if (group == RECENT) live.tufan.app.data.Store.recentChannels.firstOrNull { it.first == ch.key }?.second?.let(::agoText) else null)
                     }
                 }
             }
@@ -220,20 +229,36 @@ private fun LiveGuideTv(
 }
 
 @Composable
-private fun CategoryItem(text: String, selected: Boolean, muted: Boolean = false, onClick: () -> Unit) {
+private fun CategoryItem(text: String, selected: Boolean, muted: Boolean = false, icon: androidx.compose.ui.graphics.vector.ImageVector? = null, onClick: () -> Unit) {
     val interaction = remember { androidx.compose.foundation.interaction.MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     // highlighting a category for a moment shows it, no OK needed
     LaunchedEffect(focused) { if (focused && !selected && !muted) { kotlinx.coroutines.delay(350); onClick() } }
-    Text(
-        text, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp,
-        fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium,
-        color = when { focused -> Color(0xFF0B0B10); selected -> Color.White; muted -> Color(0xFF6F6F7E); else -> Color(0xFF9A9AA8) },
-        modifier = Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
+    val color = when { focused -> Color(0xFF0B0B10); selected -> Color.White; muted -> Color(0xFF6F6F7E); else -> Color(0xFF9A9AA8) }
+    Row(
+        Modifier.fillMaxWidth().clip(RoundedCornerShape(12.dp))
             .background(when { focused -> Color.White; selected -> Color.White.copy(alpha = 0.1f); else -> Color.Transparent })
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(horizontal = 12.dp, vertical = 10.dp),
-    )
+        verticalAlignment = Alignment.CenterVertically,
+    ) {
+        if (icon != null) { Icon(icon, null, tint = color, modifier = Modifier.size(17.dp)); Spacer(Modifier.width(8.dp)) }
+        Text(text, maxLines = 1, overflow = TextOverflow.Ellipsis, fontSize = 15.sp, fontWeight = if (selected || focused) FontWeight.Bold else FontWeight.Medium, color = color)
+    }
+}
+
+private const val RECENT = "Recent"
+
+/** "Just now", "12 min ago", "3 h ago", "Yesterday", "4 days ago". */
+private fun agoText(t: Long): String {
+    val m = (System.currentTimeMillis() - t) / 60_000
+    return when {
+        m < 2 -> "Just now"
+        m < 60 -> "$m min ago"
+        m < 24 * 60 -> "${m / 60} h ago"
+        m < 48 * 60 -> "Yesterday"
+        else -> "${m / (24 * 60)} days ago"
+    }
 }
 
 /**
