@@ -1,5 +1,5 @@
 What's new
-• Going up to the banner buttons shows the whole banner again, title and all
+• The banner is never cut off: its words fade away as the page moves down, and the whole banner comes back when you go up to it
 • Previews fill the card properly: wide films are centred on black, nothing shows through
 • Previews start much faster: the card opens at once with the title's picture, and the video follows as soon as it's ready
 • The player shows each server's speed, and offers a faster one when playback lags
