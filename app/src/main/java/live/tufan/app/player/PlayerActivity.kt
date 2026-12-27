@@ -1,5 +1,6 @@
 package live.tufan.app.player
 
+import live.tufan.app.data.Meta
 import live.tufan.app.util.AudioLang
 import android.content.Context
 import android.content.Intent
@@ -438,7 +439,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         if (origLangFor == item.key) return
         origLangFor = item.key; origLang = null; origLangAsked = System.currentTimeMillis()
         Catalog.scope.launch {
-            val l = runCatching { live.tufan.app.data.Meta.lookup(item.title, item.year, item.kind, full = true)?.lang }.getOrNull()
+            val l = runCatching { Meta.lookup(item.title, item.year, item.kind, full = true)?.lang }.getOrNull()
             if (origLangFor == item.key) { origLang = l; origLangAsked = 0L }
         }
     }
