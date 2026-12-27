@@ -4,7 +4,17 @@ import android.view.TextureView
 import androidx.annotation.OptIn
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
@@ -50,32 +60,43 @@ import live.tufan.app.net.Urls
  * - the video chip is given back the moment the app is paused (before the real player opens),
  * - any trouble at all and the still picture simply stays.
  */
+/** Where the highlighted poster is (TV), for the Netflix-style preview card. */
+object CardPreview {
+    val target = mutableStateOf<Pair<MediaItem, androidx.compose.ui.geometry.Rect>?>(null)
+    fun focus(item: MediaItem, bounds: androidx.compose.ui.geometry.Rect) { target.value = item to bounds }
+    fun blur(item: MediaItem) { if (target.value?.first?.key == item.key) target.value = null }
+}
+
+/**
+ * The silent preview video, shown at its true shape (never stretched or cut): plays [item] once the
+ * highlight has rested for [waitMs], calls [onShown] when real frames are on screen, stops after 30 s.
+ * The video chip is given back the moment the app is paused (before the real player opens).
+ */
 @OptIn(UnstableApi::class)
 @Composable
-fun BrowsePreview(item: MediaItem?, modifier: Modifier = Modifier, playable: Playable? = null, waitMs: Long = 2000) {
-    if (!LocalIsTv.current || !Store.previews.value || item == null) return
+private fun PreviewVideo(item: MediaItem, playable: Playable?, waitMs: Long, modifier: Modifier, onShown: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     var active by remember { mutableStateOf(true) }
     var player by remember { mutableStateOf<ExoPlayer?>(null) }
-    var visible by remember(item.key) { mutableStateOf(false) }
+    var aspect by remember(item.key) { mutableStateOf(16f / 9f) }
     fun free() { runCatching { player?.stop(); player?.clearMediaItems() } }
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
     DisposableEffect(owner) {
         val obs = androidx.lifecycle.LifecycleEventObserver { _, e ->
-            // ON_PAUSE comes before the real player opens: give the video chip back right away
-            if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { active = false; visible = false; free() }
+            if (e == androidx.lifecycle.Lifecycle.Event.ON_PAUSE) { active = false; onShown(false); free() }
             if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) active = true
         }
         owner.lifecycle.addObserver(obs)
         onDispose { owner.lifecycle.removeObserver(obs); runCatching { player?.release() }; player = null }
     }
-    val alpha by animateFloatAsState(if (visible) 1f else 0f, tween(700), label = "preview")
-    if (player != null) AndroidView(
-        factory = { c -> TextureView(c).also { tv -> runCatching { player?.setVideoTextureView(tv) } } },
-        modifier = modifier.fillMaxSize().graphicsLayer { this.alpha = alpha },
-    )
+    androidx.compose.foundation.layout.Box(modifier, contentAlignment = androidx.compose.ui.Alignment.Center) {
+        if (player != null) AndroidView(
+            factory = { c -> TextureView(c).also { tv -> runCatching { player?.setVideoTextureView(tv) } } },
+            modifier = Modifier.fillMaxSize().aspectRatio(aspect, matchHeightConstraintsFirst = aspect < 16f / 9f),
+        )
+    }
     LaunchedEffect(item.key, playable?.url, active) {
-        visible = false
+        onShown(false)
         free()
         if (!active) return@LaunchedEffect
         delay(waitMs)
@@ -83,21 +104,25 @@ fun BrowsePreview(item: MediaItem?, modifier: Modifier = Modifier, playable: Pla
             ?: return@LaunchedEffect
         if (!s.url.startsWith("http")) return@LaunchedEffect
         val p = player ?: runCatching { newPlayer(ctx) }.getOrNull()?.also { player = it } ?: return@LaunchedEffect
-        delay(50) // let the picture surface attach
+        delay(50)
         var failed = false
-        val l = object : Player.Listener { override fun onPlayerError(error: PlaybackException) { failed = true } }
+        val l = object : Player.Listener {
+            override fun onPlayerError(error: PlaybackException) { failed = true }
+            override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) {
+                if (v.width > 0 && v.height > 0) aspect = v.width * v.pixelWidthHeightRatio / v.height
+            }
+        }
         p.addListener(l)
         try {
             val start = if (item.kind == Kind.SERIES) 90_000L else 420_000L
             p.setMediaItem(ExoItem.fromUri(Urls.safe(s.url)), start)
             p.prepare()
             p.playWhenReady = true
-            // show it only once real frames are playing (never a black box while it loads)
             val ok = withTimeoutOrNull(8000) { while (!(p.isPlaying && p.playbackState == Player.STATE_READY) && !failed) delay(150); !failed } ?: false
             if (!ok) { free(); return@LaunchedEffect }
-            visible = true
+            onShown(true)
             delay(30_000)
-            visible = false
+            onShown(false)
             delay(800)
             free()
         } finally {
@@ -105,6 +130,70 @@ fun BrowsePreview(item: MediaItem?, modifier: Modifier = Modifier, playable: Pla
         }
     }
 }
+
+/** Title page: the movie plays silently in the picture behind the title, at its true shape. */
+@Composable
+fun BrowsePreview(item: MediaItem?, modifier: Modifier = Modifier, playable: Playable? = null, waitMs: Long = 2500) {
+    if (!LocalIsTv.current || !Store.previews.value || item == null) return
+    var shown by remember(item.key) { mutableStateOf(false) }
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(700), label = "preview")
+    PreviewVideo(item, playable, waitMs, modifier.graphicsLayer { this.alpha = alpha }) { shown = it }
+}
+
+/**
+ * Netflix-style: after the highlight rests on a poster for 2 seconds, a wide video card grows out of it,
+ * floating over its neighbours (nothing underneath moves). Any arrow puts it away; OK opens the title.
+ */
+@Composable
+fun CardPreviewOverlay() {
+    if (!LocalIsTv.current || !Store.previews.value) return
+    val t = CardPreview.target.value ?: return
+    val (item, b) = t
+    val density = androidx.compose.ui.platform.LocalDensity.current
+    var shown by remember(item.key) { mutableStateOf(false) }
+    val grow by animateFloatAsState(if (shown) 1f else 0f, tween(220), label = "grow")
+    androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
+        val screenW = constraints.maxWidth.toFloat(); val screenH = constraints.maxHeight.toFloat()
+        with(density) {
+            val w = (b.width * 2.7f).coerceIn(300.dp.toPx(), 520.dp.toPx())
+            val videoH = w * 9f / 16f
+            val infoH = 84.dp.toPx()
+            val h = videoH + infoH
+            val margin = 24.dp.toPx()
+            val x = (b.center.x - w / 2).coerceIn(margin + 76.dp.toPx(), screenW - w - margin)
+            val y = (b.center.y - h / 2).coerceIn(margin, screenH - h - margin)
+            androidx.compose.foundation.layout.Column(
+                Modifier
+                    .offset { androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()) }
+                    .size(w.toDp(), h.toDp())
+                    .graphicsLayer {
+                        alpha = grow
+                        val s = 0.82f + 0.18f * grow
+                        scaleX = s; scaleY = s
+                        shadowElevation = 24.dp.toPx() * grow
+                        shape = androidx.compose.foundation.shape.RoundedCornerShape(14.dp)
+                        clip = true
+                    }
+                    .androidx_border(),
+            ) {
+                PreviewVideo(item, null, 2000, Modifier.fillMaxWidth().height(videoH.toDp()).background(androidx.compose.ui.graphics.Color.Black)) { shown = it }
+                androidx.compose.foundation.layout.Column(
+                    Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Color(0xFF141419)).padding(horizontal = 16.dp, vertical = 10.dp),
+                ) {
+                    androidx.compose.material3.Text(item.title, color = androidx.compose.ui.graphics.Color.White, fontSize = 18.sp, fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold, maxLines = 1, overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis)
+                    androidx.compose.material3.Text(
+                        listOfNotNull(item.year, if (item.kind == Kind.SERIES) "Series" else "Movie", item.quality).joinToString(" · "),
+                        color = androidx.compose.ui.graphics.Color(0xFFA3A3B0), fontSize = 13.sp, maxLines = 1,
+                    )
+                    androidx.compose.material3.Text("OK to open · any arrow to keep browsing", color = androidx.compose.ui.graphics.Color(0xFF8A8A98), fontSize = 12.sp, maxLines = 1)
+                }
+            }
+        }
+    }
+}
+
+private fun Modifier.androidx_border(): Modifier =
+    this.then(Modifier.border(3.dp, androidx.compose.ui.graphics.Color.White, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)))
 
 /** A player only for previews: no audio, at most 1080p, a small cushion. */
 @OptIn(UnstableApi::class)

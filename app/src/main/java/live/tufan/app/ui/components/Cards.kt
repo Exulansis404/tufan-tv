@@ -45,6 +45,8 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.layout.boundsInRoot
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.draw.scale
 import androidx.compose.foundation.combinedClickable
@@ -266,11 +268,17 @@ fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifi
     val screen = LocalScreenKey.current
     val onHome = screen == "Home"
     val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    // where this poster is on screen, for the Netflix-style preview card
+    var bounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     Column(modifier.width(width)) {
-        FocusCard(onClick, Modifier.tvEntry(entry).fillMaxWidth().aspectRatio(2f / 3f), onFocus = { f ->
+        FocusCard(onClick, Modifier.tvEntry(entry).fillMaxWidth().aspectRatio(2f / 3f)
+            .onGloballyPositioned { c ->
+                val r = c.boundsInRoot(); bounds = r
+                if (CardPreview.target.value?.first?.key == item.key && CardPreview.target.value?.second != r) CardPreview.focus(item, r)
+            }, onFocus = { f ->
             onFocus?.invoke(f)
-            if (f && onHome) { HomeBackdrop.request(item); HomeBackdrop.focused.value = item }
-            if (!f && HomeBackdrop.focused.value?.key == item.key) HomeBackdrop.focused.value = null
+            if (f && onHome) HomeBackdrop.request(item)
+            if (f) bounds?.let { CardPreview.focus(item, it) } else CardPreview.blur(item)
         }, focusKey = focusKey, onLongClick = {
             // hold OK on any poster: add it to My List, or take it off
             if (Store.isFavorite(item)) Nav.showMenu(item.title, "Remove from My List" to {

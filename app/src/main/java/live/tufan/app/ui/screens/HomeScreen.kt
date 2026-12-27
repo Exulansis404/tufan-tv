@@ -270,8 +270,6 @@ private fun HomeBackdropView() {
         Crossfade(shown, animationSpec = androidx.compose.animation.core.tween(450), label = "backdrop") { it2 ->
             if (it2 != null) Poster(it2, Modifier.fillMaxSize(), wantBackdrop = true)
         }
-        // the highlighted title plays silently behind, after a 2-second rest
-        live.tufan.app.ui.components.BrowsePreview(live.tufan.app.ui.components.HomeBackdrop.focused.value, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Tc.bg, 0.38f to Tc.bg.copy(alpha = 0.82f), 0.75f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Tc.bg)))
     }

@@ -296,6 +296,8 @@ private fun Root() {
         StartupSplash()
         WhatsNewOverlay(Startup.splashGone.value)
         UpdateDialog()
+        // Netflix-style preview card over the highlighted poster (not on title pages: they have their own)
+        if (Nav.stack.lastOrNull() !is Dest.Detail && Nav.menu.value == null && FocusMemory.contentHasFocus) live.tufan.app.ui.components.CardPreviewOverlay()
         ActionMenu()
     }
 }
