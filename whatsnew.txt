@@ -1,6 +1,6 @@
 What's new
 • Audio languages on the preview card and title page: each version lists the languages in its file, the one in bold plays first
-• Wide spots (banner, preview card, title page, episode tiles) use the wide picture of the title, not a cropped poster
+• Banners are never cropped: the whole picture sits on the right, sharp at full size, with its edges fading softly into the page. A title with only a poster shows the whole poster on the right the same way
 • Previews start a few minutes in, past the opening titles, and speak the film's own language
 • Films start in their own language: Hindi films in Hindi, Bangla films in Bangla, all others in English when the file has it. A language you pick yourself is remembered for that title
 • Every server on a title page shows its real version name and speed

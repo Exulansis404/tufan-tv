@@ -277,10 +277,10 @@ private fun HomeBackdropView() {
     Box(Modifier.fillMaxSize()) {
         Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.82f).aspectRatio(16f / 9f)) {
             Crossfade(shown, animationSpec = androidx.compose.animation.core.tween(450), label = "backdrop") { it2 ->
-                if (it2 != null) Poster(it2, Modifier.fillMaxSize(), wantBackdrop = true)
+                if (it2 != null) Poster(it2, Modifier.fillMaxSize(), wantBackdrop = true, banner = true)
             }
-            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Tc.bg, 0.30f to Tc.bg.copy(alpha = 0.75f), 0.65f to Color.Transparent)))
-            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Tc.bg)))
+            // a light shade behind the words only; the picture's own edges fade softly into the page
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Tc.bg.copy(alpha = 0.55f), 0.35f to Color.Transparent)))
         }
     }
 }
@@ -362,7 +362,7 @@ private fun Hero(items: List<MediaItem>, loading: Boolean = false) {
     val item = items[index % items.size]
     Box(Modifier.fillMaxWidth().height(if (tv) 330.dp else 240.dp)) {
         Crossfade(item, label = "hero") { it2 ->
-            Poster(it2, Modifier.fillMaxSize(), wantBackdrop = true)
+            Poster(it2, Modifier.fillMaxSize(), wantBackdrop = true, banner = true)
         }
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Color.Transparent, Tc.bg.copy(alpha = 0.6f), Tc.bg), startY = 80f)))
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Tc.bg.copy(alpha = 0.92f), Color.Transparent), endX = 1100f)))

@@ -1,5 +1,6 @@
 package live.tufan.app.ui.components
 
+import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.animation.core.animateFloatAsState
 import androidx.compose.animation.core.animateFloat
 import androidx.compose.foundation.background
@@ -215,12 +216,15 @@ private val placeholderColors = listOf(
 
 /** Poster with automatic IMDb/TMDB fallback when the source has none. */
 @Composable
-fun Poster(item: MediaItem, modifier: Modifier = Modifier, wantBackdrop: Boolean = false) {
+fun Poster(item: MediaItem, modifier: Modifier = Modifier, wantBackdrop: Boolean = false, banner: Boolean = false) {
     // Wide spots (banner, preview card, episode tiles, title page) get a wide picture. The tall poster is only a
-    // last resort there, and then it's shown whole on the right instead of being cropped into a strip.
+    // last resort there, and then it's shown whole on the right with soft edges instead of being cropped.
     var url by remember(item.key, wantBackdrop) { mutableStateOf(if (wantBackdrop) item.backdrop else item.poster) }
     var tallOnly by remember(item.key, wantBackdrop) { mutableStateOf(false) }
     var failed by remember(item.key, wantBackdrop) { mutableStateOf(false) }
+    // the real shape of the loaded picture (width / height), to place it without cropping
+    var shape by remember(item.key, wantBackdrop) { mutableStateOf(0f) }
+    var sharpFailed by remember(item.key, wantBackdrop) { mutableStateOf(false) }
     LaunchedEffect(item.key, wantBackdrop, failed) {
         if ((url == null || failed) && item.kind in setOf(Kind.MOVIE, Kind.SERIES, Kind.FOLDER, Kind.FILE)) {
             val m = runCatching { Meta.lookup(item.title, item.year, item.kind, full = true) }.getOrNull()
@@ -232,19 +236,53 @@ fun Poster(item: MediaItem, modifier: Modifier = Modifier, wantBackdrop: Boolean
             }
         } else if (url == null && wantBackdrop && item.poster != null) { url = item.poster; tallOnly = true }
     }
-    Box(modifier.background(Tc.surface2)) {
+    val tall = tallOnly || (shape > 0f && shape < 1.3f)
+    // big spots ask for the sharp full-size picture, not a thumbnail
+    val model = url?.let { if (wantBackdrop && !sharpFailed) Pictures.sharp(it, tall, banner) else it }
+    // whole picture, soft edges: banners always; tiles only when all there is is a tall poster
+    val soft = wantBackdrop && (banner || tall)
+    Box(modifier.background(if (soft) Color.Transparent else Tc.surface2)) {
         // the title/icon placeholder costs text layout on every card; only draw it when there's no picture
         if (url == null || failed) { if (!wantBackdrop || failed) Placeholder(item) }
-        else Box(Modifier.fillMaxSize().background(placeholderColors[abs(item.title.hashCode()) % placeholderColors.size].copy(alpha = 0.35f)))
-        if (url != null) {
+        else if (!soft) Box(Modifier.fillMaxSize().background(placeholderColors[abs(item.title.hashCode()) % placeholderColors.size].copy(alpha = 0.35f)))
+        if (model != null) {
             AsyncImage(
-                model = url, contentDescription = item.title,
-                contentScale = if (tallOnly) ContentScale.Fit else ContentScale.Crop,
-                alignment = if (tallOnly) Alignment.CenterEnd else Alignment.Center,
-                modifier = Modifier.fillMaxSize(),
-                onError = { failed = true },
+                model = model, contentDescription = item.title,
+                contentScale = if (soft) ContentScale.Fit else ContentScale.Crop,
+                alignment = if (!soft) Alignment.Center else if (tall) Alignment.CenterEnd else Alignment.TopEnd,
+                modifier = Modifier.fillMaxSize().then(if (soft) Modifier.softEdges(shape, tall) else Modifier),
+                onSuccess = { st -> st.painter.intrinsicSize.let { if (it.width > 0f && it.height > 0f) shape = it.width / it.height } },
+                // no full-size copy on that server: the normal one
+                onError = { if (model != url) sharpFailed = true else failed = true },
             )
         }
+    }
+}
+
+/** Fades the picture's own left and bottom edges (and top, for a tall poster) into the page. */
+private fun Modifier.softEdges(shape: Float, tall: Boolean): Modifier = this
+    .graphicsLayer { compositingStrategy = androidx.compose.ui.graphics.CompositingStrategy.Offscreen }
+    .drawWithContent {
+        drawContent()
+        if (shape <= 0f) return@drawWithContent
+        val bw = size.width; val bh = size.height
+        val (iw, ih) = if (shape > bw / bh) bw to bw / shape else bh * shape to bh
+        val left = bw - iw
+        val top = if (tall) (bh - ih) / 2f else 0f
+        val dst = androidx.compose.ui.graphics.BlendMode.DstIn
+        drawRect(Brush.horizontalGradient(0f to Color.Transparent, 1f to Color.Black, startX = left, endX = left + iw * (if (tall) 0.45f else 0.35f)), blendMode = dst)
+        drawRect(Brush.verticalGradient(0f to Color.Black, 1f to Color.Transparent, startY = top + ih * 0.62f, endY = top + ih), blendMode = dst)
+        if (tall) drawRect(Brush.verticalGradient(0f to Color.Transparent, 1f to Color.Black, startY = top, endY = top + ih * 0.18f), blendMode = dst)
+    }
+
+/** Sharper versions of picture addresses: full-size instead of thumbnails, for the big spots. */
+object Pictures {
+    private val wpThumb = Regex("""-\d{2,4}x\d{2,4}(\.(?:jpe?g|png|webp))$""", RegexOption.IGNORE_CASE)
+    fun sharp(u: String, tall: Boolean, banner: Boolean): String = when {
+        "image.tmdb.org/t/p/" in u -> u.replace(Regex("""/t/p/[a-z0-9]+/"""), if (banner && !tall) "/t/p/original/" else if (tall) "/t/p/w780/" else "/t/p/w1280/")
+        "media-amazon.com" in u && "._V1_" in u -> u.substringBefore("._V1_") + "._V1_QL90_UX1200_.jpg"
+        wpThumb.containsMatchIn(u) -> u.replace(wpThumb, "$1")
+        else -> u
     }
 }
 

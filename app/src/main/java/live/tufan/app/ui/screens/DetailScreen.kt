@@ -383,7 +383,8 @@ fun DetailScreen(rawItem: MediaItem) {
     Box(Modifier.fillMaxSize()) {
         // backdrop
         Box(Modifier.fillMaxWidth().height(if (tv) 420.dp else 280.dp)) {
-            Poster(shown, Modifier.fillMaxSize(), wantBackdrop = true)
+            // the whole picture at its own shape on the right, edges fading into the page (never cropped)
+            Poster(shown, Modifier.align(Alignment.TopEnd).fillMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true), wantBackdrop = true, banner = true)
             // the movie plays silently behind the title after a moment (the version Play would start)
             if (tv) live.tufan.app.ui.components.BrowsePreview(
                 item, Modifier.fillMaxSize(),
