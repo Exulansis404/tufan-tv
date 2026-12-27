@@ -1,10 +1,10 @@
 @file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package live.tufan.app.ui.screens
 
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.layout.positionInRoot
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.foundation.relocation.bringIntoViewResponder
 import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
@@ -204,12 +204,13 @@ fun HomeScreen() {
     LaunchedEffect(Store.history.size) { Nav.checkNewEpisodes() }
 
     val isTv = LocalIsTv.current
+    val homeList = androidx.compose.foundation.lazy.rememberLazyListState()
     Box(Modifier.fillMaxSize()) {
     if (isTv) HomeBackdropView()
-    LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(bottom = 40.dp)) {
+    LazyColumn(Modifier.fillMaxSize(), state = homeList, contentPadding = PaddingValues(bottom = 40.dp)) {
         item(key = "top") { PhoneTopBar(onRefresh = { Feeds.clear() }) }
         item(key = "offline") { live.tufan.app.ui.OfflineNotice() }
-        item(key = "hero") { if (isTv) HeroTv(hero, loading = !heroDone && !Catalog.allOffline) else Hero(hero, loading = !heroDone && !Catalog.allOffline) }
+        item(key = "hero") { if (isTv) HeroTv(hero, loading = !heroDone && !Catalog.allOffline, list = homeList) else Hero(hero, loading = !heroDone && !Catalog.allOffline) }
         if (Store.history.isNotEmpty()) {
             item(key = "continue") {
                 Column(Modifier.padding(vertical = 8.dp)) {
@@ -283,7 +284,7 @@ private fun HomeBackdropView() {
 
 /** TV featured block: words and buttons only; the picture is the page's backdrop. */
 @Composable
-private fun HeroTv(items: List<MediaItem>, loading: Boolean) {
+private fun HeroTv(items: List<MediaItem>, loading: Boolean, list: androidx.compose.foundation.lazy.LazyListState? = null) {
     val ctx = LocalContext.current
     if (items.isEmpty()) { Spacer(Modifier.height(if (loading) 300.dp else 24.dp)); return }
     var index by remember { mutableStateOf(0) }
@@ -294,26 +295,18 @@ private fun HeroTv(items: List<MediaItem>, loading: Boolean) {
     LaunchedEffect(item.key) {
         plot = runCatching { live.tufan.app.data.Meta.lookup(item.title, item.year, item.kind, full = true)?.overview }.getOrNull()
     }
-    // Any button in the banner asks the page to show the WHOLE banner, so the page returns to the very top
-    // (otherwise the page glide treats a button like a row and cuts the title and description off).
-    var heroSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
-    val showWhole = remember {
-        object : androidx.compose.foundation.relocation.BringIntoViewResponder {
-            override fun calculateRectForParent(localRect: androidx.compose.ui.geometry.Rect) =
-                if (heroSize == androidx.compose.ui.geometry.Size.Zero) localRect
-                else androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, heroSize)
-            override suspend fun bringChildIntoView(localRect: () -> androidx.compose.ui.geometry.Rect?) {}
-        }
-    }
     // The banner's words never appear sliced: as soon as the page scrolls far enough to cut them, they fade away,
     // and fade back when the page returns to the top. The picture behind stays.
     var cut by remember { mutableStateOf(false) }
     val textAlpha by androidx.compose.animation.core.animateFloatAsState(if (cut) 0f else 1f,
         androidx.compose.animation.core.tween(200), label = "heroText")
-    Column(Modifier.fillMaxWidth().onSizeChanged { heroSize = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }
+    val scope = rememberCoroutineScope()
+    Column(Modifier.fillMaxWidth()
         .onGloballyPositioned { cut = it.positionInRoot().y < -2f }
         .graphicsLayer { alpha = textAlpha }
-        .bringIntoViewResponder(showWhole)) {
+        // landing on a banner button brings the page back to the very top, so the whole banner shows
+        .onFocusChanged { f -> if (f.hasFocus && list != null && (list.firstVisibleItemIndex > 0 || list.firstVisibleItemScrollOffset > 0))
+            scope.launch { runCatching { list.animateScrollToItem(0) } } }) {
     Column(Modifier.height(300.dp).padding(start = screenPad(), top = 44.dp, end = screenPad()).widthIn(max = 470.dp)) {
         Text("FEATURED", color = Color(0xFF8A8A98), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
         Spacer(Modifier.height(8.dp))
