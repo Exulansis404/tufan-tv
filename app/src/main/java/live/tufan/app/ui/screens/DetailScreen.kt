@@ -1,5 +1,6 @@
 package live.tufan.app.ui.screens
 
+import kotlinx.coroutines.sync.withPermit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.combinedClickable
@@ -162,6 +163,21 @@ fun DetailScreen(rawItem: MediaItem) {
             alts.firstOrNull { it.sourceId == pref && it.kind == item.kind }?.let { if (it.kind == Kind.SERIES) active = it }
         }
     }
+    // Each other server's copy is opened in the background, so its card shows the real version name and speed
+    // instead of "Play · Not tried yet". null = that server didn't answer.
+    var altDetails by remember(item.key) { mutableStateOf<Map<String, Detail?>>(emptyMap()) }
+    LaunchedEffect(alts) {
+        if (item.kind != Kind.MOVIE) return@LaunchedEffect
+        val gate = kotlinx.coroutines.sync.Semaphore(4)
+        kotlinx.coroutines.coroutineScope {
+            alts.filter { it.kind == Kind.MOVIE && it.key !in altDetails }.forEach { a ->
+                launch {
+                    val r = gate.withPermit { runCatching { kotlinx.coroutines.withTimeout(12_000) { Catalog.detail(a) } }.getOrNull() }
+                    altDetails = altDetails + (a.key to r)
+                }
+            }
+        }
+    }
     if (!tv) LaunchedEffect(Unit) { live.tufan.app.data.CastLink.discover() }
     var speeds by remember(item.key) { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var deadUrls by remember(item.key) { mutableStateOf<Set<String>>(emptySet()) }
@@ -243,7 +259,12 @@ fun DetailScreen(rawItem: MediaItem) {
             add(VersionOption(lbl, serverName(p.sourceId ?: item.sourceId, p.url), p, null))
         }
         if (!isSeries) alts.forEach { a ->
-            add(VersionOption(listOfNotNull(a.quality, a.subtitle).joinToString(" · ").ifBlank { "Play" }, serverName(a.sourceId, a.ref), null, a))
+            val vs = altDetails[a.key]?.versions.orEmpty()
+            if (vs.isNotEmpty()) vs.forEach { p ->
+                val lbl = p.label?.takeIf { it.isNotBlank() } ?: listOfNotNull(a.quality, a.subtitle).joinToString(" · ").ifBlank { a.title }
+                add(VersionOption(lbl, serverName(p.sourceId ?: a.sourceId, p.url), p.copy(sourceId = p.sourceId ?: a.sourceId), a))
+            } else add(VersionOption(listOfNotNull(a.quality, a.subtitle).joinToString(" · ").ifBlank { shown.title },
+                serverName(a.sourceId, a.ref), null, a))
         }
     }
     // versions this TV can't decode are hidden (unless there's nothing else: then VLC tries in software)
@@ -265,7 +286,7 @@ fun DetailScreen(rawItem: MediaItem) {
     }
     val fastestUrl = speeds.minByOrNull { it.value }?.key
     // keep the order stable while the speed test runs (no jumping under the cursor)
-    val versionOptions = versionOptionsRaw.sortedWith(compareBy { if (prefSource != null && it.sourceId == prefSource) 0 else 1 })
+    val versionOptions = versionOptionsRaw.distinctBy { it.sub + "|" + (it.playable?.url ?: it.alt?.key ?: it.label) }.sortedWith(compareBy { if (prefSource != null && it.sourceId == prefSource) 0 else 1 })
 
     fun playEpisode(si: Int, ei: Int, fromStart: Boolean = false) {
         val season = d?.seasons?.getOrNull(si) ?: return
@@ -414,12 +435,14 @@ fun DetailScreen(rawItem: MediaItem) {
                 }
                 item(key = "versions") {
                     LazyRow(contentPadding = PaddingValues(horizontal = screenPad()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-                        items(versionOptions) { v ->
+                        items(versionOptions, key = { it.sub + "|" + (it.playable?.url ?: it.alt?.key ?: it.label) }) { v ->
                             val fast = v.playable?.url != null && v.playable.url == fastestUrl && speeds.size > 1
                             val url = v.playable?.url
-                            val st = live.tufan.app.util.ServerStatus.forServer(
+                            val waiting = v.playable == null && v.alt != null && v.alt.key !in altDetails
+                            val st = if (waiting) live.tufan.app.util.ServerStatus.Status(live.tufan.app.util.ServerStatus.Level.UNKNOWN, "Checking…", null)
+                            else live.tufan.app.util.ServerStatus.forServer(
                                 v.sub, v.label, answerMs = url?.let { speeds[it] },
-                                dead = url?.let { live.tufan.app.data.ServerHealth.isDead(it) } ?: false,
+                                dead = (url?.let { live.tufan.app.data.ServerHealth.isDead(it) } ?: false) || (v.playable == null && v.alt != null),
                             )
                             val cinema = live.tufan.app.util.ServerStatus.isCinema(v.label + " " + (url ?: v.alt?.ref ?: ""))
                             VersionCard(v, st.copy(word = if (fast && st.level != live.tufan.app.util.ServerStatus.Level.SLOW) "Fastest" else st.word), cinema) { playVersion(v, versionOptions) }

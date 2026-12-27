@@ -1,4 +1,6 @@
 What's new
+• Films start in their own language: Hindi films in Hindi, Bangla films in Bangla, all others in English when the file has it. A language you pick yourself is remembered for that title
+• Every server on a title page shows its real version and speed, not "Not tried yet"
 • The banner is never cut off: its words fade away as the page moves down, and the whole banner comes back when you go up to it
 • Previews fill the card properly: wide films are centred on black, nothing shows through
 • Previews start much faster: the card opens at once with the title's picture, and the video follows as soon as it's ready

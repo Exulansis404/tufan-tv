@@ -1,5 +1,6 @@
 package live.tufan.app.player
 
+import live.tufan.app.util.AudioLang
 import android.content.Context
 import android.content.Intent
 import android.os.Bundle
@@ -326,7 +327,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         title.value = req.item?.title ?: p.title
         subtitle.value = req.labels?.getOrNull(i) ?: if (req.queue.size > 1) p.title.substringAfter(" · ", "") .ifBlank { null } else p.label
         channelLogo.value = null
-        introDismissed.value = false; nextDismissed.value = false; prefsApplied = false
+        introDismissed.value = false; nextDismissed.value = false; prefsApplied = false; lookUpOrigLang()
         startedOk = false; stallSince = 0L; altIdx = 0; softWarned = false
         extSub = null; extLang = ""; subOffset.value = 0L; subResults.value = null; subStatus.value = null
         serverIdx = 0
@@ -428,17 +429,44 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         if (!prefsApplied) applyTitlePrefs(e)
     }
 
-    /** Re-applies the audio/subtitle language chosen earlier for this title (e.g. Hindi for a series). */
+    // the film's original language (from the film information), looked up when the title starts
+    @Volatile private var origLang: String? = null
+    @Volatile private var origLangFor: String? = null
+    @Volatile private var origLangAsked = 0L
+    private fun lookUpOrigLang() {
+        val item = req.item ?: return
+        if (origLangFor == item.key) return
+        origLangFor = item.key; origLang = null; origLangAsked = System.currentTimeMillis()
+        Catalog.scope.launch {
+            val l = runCatching { live.tufan.app.data.Meta.lookup(item.title, item.year, item.kind, full = true)?.lang }.getOrNull()
+            if (origLangFor == item.key) { origLang = l; origLangAsked = 0L }
+        }
+    }
+
+    /**
+     * Re-applies the audio/subtitle language chosen earlier for this title (e.g. Hindi for a series).
+     * With no choice of your own: Hindi films start in Hindi, Bangla films in Bangla, all others in English if the file has it.
+     */
     private fun applyTitlePrefs(e: PlayerEngine) {
         val item = req.item ?: run { prefsApplied = true; return }
+        if (req.channels != null) { prefsApplied = true; return }
         val tp = Store.titlePrefs(item)
-        if (tp.audio == null && tp.subtitle == null && !tp.subtitlesOff) { prefsApplied = true; return }
         val audio = e.audioTracks()
         if (audio.isEmpty()) return            // tracks not known yet; try again on the next state change
+        // give the film information a moment (it's usually already known from the title page)
+        if (tp.audio == null && origLangAsked > 0 && System.currentTimeMillis() - origLangAsked < 1500) return
         prefsApplied = true
-        tp.audio?.let { want -> audio.firstOrNull { it.label.contains(want, true) }?.takeIf { !it.selected }?.let { e.selectAudio(it.id) } }
+        if (tp.audio != null) {
+            audio.firstOrNull { it.label.contains(tp.audio, true) }?.takeIf { !it.selected }?.let { e.selectAudio(it.id) }
+        } else if (audio.size > 1) {
+            val want = AudioLang.want(item, origLang)
+            val cur = audio.firstOrNull { it.selected }
+            if (cur == null || !AudioLang.matches(cur.label, want)) audio.firstOrNull { AudioLang.matches(it.label, want) }?.let { e.selectAudio(it.id) }
+        }
+        run {
         if (tp.subtitlesOff) e.selectSubtitle(null)
         else tp.subtitle?.let { want -> e.subtitleTracks().firstOrNull { it.label.contains(want, true) }?.let { e.selectSubtitle(it.id) } }
+        }
     }
 
     private fun langOf(label: String): String = label.substringBefore(" · ").substringAfter("[").substringBefore("]").trim()

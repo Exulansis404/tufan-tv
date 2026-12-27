@@ -18,17 +18,19 @@ data class MetaInfo(
     val year: String? = null,
     val genres: List<String> = emptyList(),
     val imdbId: String? = null,
+    /** The film's original language (ISO 639-1, e.g. "en", "hi", "bn"), when known. */
+    val lang: String? = null,
 ) {
     fun toJson() = JSONObject().apply {
         put("p", poster ?: ""); put("b", backdrop ?: ""); put("o", overview ?: "")
-        put("r", rating ?: ""); put("y", year ?: ""); put("g", genres.joinToString("|")); put("i", imdbId ?: "")
+        put("r", rating ?: ""); put("y", year ?: ""); put("g", genres.joinToString("|")); put("i", imdbId ?: ""); put("l", lang ?: "")
     }
 
     companion object {
         fun from(o: JSONObject) = MetaInfo(
             o.optString("p").ifBlank { null }, o.optString("b").ifBlank { null }, o.optString("o").ifBlank { null },
             o.optString("r").ifBlank { null }, o.optString("y").ifBlank { null },
-            o.optString("g").split("|").filter { it.isNotBlank() }, o.optString("i").ifBlank { null },
+            o.optString("g").split("|").filter { it.isNotBlank() }, o.optString("i").ifBlank { null }, o.optString("l").ifBlank { null },
         )
     }
 }
@@ -152,6 +154,7 @@ object Meta {
             rating = r.optDouble("vote_average", 0.0).takeIf { it > 0 }?.let { String.format(java.util.Locale.US, "%.1f", it) },
             year = date.take(4).takeIf { it.length == 4 },
             genres = genres,
+            lang = r.optString("original_language").ifBlank { null },
         )
     }
 
