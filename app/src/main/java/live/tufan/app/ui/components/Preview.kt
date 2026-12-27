@@ -54,6 +54,7 @@ import androidx.media3.exoplayer.source.DefaultMediaSourceFactory
 import kotlinx.coroutines.Deferred
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
 import live.tufan.app.data.Catalog
 import live.tufan.app.data.ServerHealth
@@ -111,10 +112,8 @@ object PreviewStreams {
     /** Look these up once the highlight has paused for a moment (not for every poster scrolled past). */
     fun prefetchSoon(items: List<MediaItem>) {
         soon?.cancel()
-        soon = Catalog.scope.launchSafely { delay(300); items.forEach { prefetch(it) } }
+        soon = Catalog.scope.launch { delay(300); runCatching { items.forEach { prefetch(it) } } }
     }
-    private fun kotlinx.coroutines.CoroutineScope.launchSafely(block: suspend kotlinx.coroutines.CoroutineScope.() -> Unit) =
-        kotlinx.coroutines.launch(this.coroutineContext, block = { runCatching { block() } })
 
     suspend fun get(item: MediaItem): Playable? {
         found[item.key]?.let { (t, p) -> if (System.currentTimeMillis() - t < 15 * 60_000) return p }
