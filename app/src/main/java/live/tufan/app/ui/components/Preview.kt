@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.aspectRatio
+import androidx.compose.foundation.layout.fillMaxHeight
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
@@ -215,11 +216,12 @@ private fun PreviewVideo(item: MediaItem, playable: Playable?, waitMs: Long, mod
             view?.let { v -> runCatching { PreviewPlayer.current()?.clearVideoTextureView(v) } }
         }
     }
-    Box(modifier, contentAlignment = Alignment.Center) {
-        AndroidView(
-            factory = { c -> TextureView(c).also { view = it } },
-            modifier = Modifier.fillMaxSize().aspectRatio(aspect, matchHeightConstraintsFirst = aspect < 16f / 9f),
-        )
+    // the whole frame at its true shape, centred: a film wider than the space gets bars above and below,
+    // a taller one gets bars at the sides
+    BoxWithConstraints(modifier, contentAlignment = Alignment.Center) {
+        val boxAspect = if (maxHeight.value > 0f) maxWidth.value / maxHeight.value else 16f / 9f
+        val m = if (aspect >= boxAspect) Modifier.fillMaxWidth().aspectRatio(aspect) else Modifier.fillMaxHeight().aspectRatio(aspect)
+        AndroidView(factory = { c -> TextureView(c).also { view = it } }, modifier = m)
     }
     LaunchedEffect(item.key, playable?.url, active, view) {
         onShown(false)
@@ -273,7 +275,7 @@ fun BrowsePreview(item: MediaItem?, modifier: Modifier = Modifier, playable: Pla
     if (!LocalIsTv.current || !Store.previews.value || item == null) return
     var shown by remember(item.key) { mutableStateOf(false) }
     val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = "preview")
-    PreviewVideo(item, playable, waitMs, modifier.graphicsLayer { this.alpha = alpha }) { shown = it }
+    PreviewVideo(item, playable, waitMs, modifier.graphicsLayer { this.alpha = alpha }.background(Color.Black)) { shown = it }
 }
 
 /**
@@ -321,8 +323,8 @@ fun CardPreviewOverlay() {
                     .border(3.dp, Color.White, RoundedCornerShape(14.dp)),
             ) {
                 Box(Modifier.fillMaxWidth().height(videoH.toDp()).background(Color.Black)) {
-                    // the title's picture straight away; the video fades in over it
-                    Poster(item, Modifier.fillMaxSize(), wantBackdrop = true)
+                    // the title's picture straight away; it fades out as the video (on black) fades in
+                    Poster(item, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - video }, wantBackdrop = true)
                     // loading starts after a third of a second (not while scrolling fast), the card shows at 0.7 s
                     PreviewVideo(item, null, 350, Modifier.fillMaxSize().graphicsLayer { alpha = video }) { playing = it }
                 }
