@@ -62,6 +62,10 @@ interface PlayerEngine {
     fun setFit(fit: Fit)
     /** Audio boost on/off (louder, clearer dialogue). */
     fun setBoost(on: Boolean) {}
+    /** Night mode on/off (softer loud scenes). False when this engine can't do it. */
+    fun setNight(on: Boolean): Boolean = false
+    /** The video's frames per second, once known (0 if not). */
+    val frameRate: Float get() = 0f
     fun release()
 }
 
@@ -161,6 +165,8 @@ class ExoEngine(private val ctx: Context, boostAtStart: Boolean = false) : Playe
     fun setMuted(muted: Boolean) { player.volume = if (muted) 0f else 1f }
 
     override fun setBoost(on: Boolean) { boost.enabled = on }
+    override fun setNight(on: Boolean): Boolean { boost.night = on; return true }
+    override val frameRate: Float get() = player.videoFormat?.frameRate?.takeIf { it > 0f } ?: 0f
 
     /** True when the sound is Dolby/DTS that may be going straight to a soundbar (the boost can't reach it). */
     fun mayPassThrough(): Boolean {

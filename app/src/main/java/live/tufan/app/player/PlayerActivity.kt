@@ -169,7 +169,9 @@ class PlayerActivity : ComponentActivity(), EngineListener {
     private val fit = mutableStateOf(Fit.FIT)
     /** Audio boost (louder, clearer dialogue), remembered per title; on Live TV it lasts for this session. */
     private val boost = mutableStateOf(false)
-    private val boostFocused = mutableStateOf(false)
+    private val night = mutableStateOf(Store.nightMode)
+    /** Which sound switch is highlighted, for the hint in the middle of the control row. */
+    private val soundHint = mutableStateOf<String?>(null)
     private val speed = mutableStateOf(1f)
     private val queueIndex = mutableStateOf(0)
     private val channelIndex = mutableStateOf(0)
@@ -266,8 +268,9 @@ class PlayerActivity : ComponentActivity(), EngineListener {
 
     private fun newEngine(vlc: Boolean): PlayerEngine {
         engine?.release()
-        val e: PlayerEngine = if (vlc) VlcEngine(this) else ExoEngine(this, boost.value)
+        val e: PlayerEngine = if (vlc) VlcEngine(this) else ExoEngine(this, boost.value || night.value)
         e.setBoost(boost.value)
+        if (night.value) e.setNight(true)
         e.listener = this
         e.attach(container)
         e.setFit(fit.value)
@@ -320,7 +323,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         startedOk = false; stallSince = 0L; altIdx = 0; softWarned = false
         extSub = null; extLang = ""; subOffset.value = 0L; subResults.value = null; subStatus.value = null
         serverIdx = 0
-        serverLabel.value = req.servers.getOrNull(serverIdx)?.name ?: p.sourceId?.let { serverName(it) }
+        serverLabel.value = p.sourceId?.let { serverName(it, p.url) } ?: req.servers.getOrNull(serverIdx)?.name
         val start = if (resume) Store.resumePosition(p.progressKey).let { if (it > 30_000) it else 0L } else 0L
         if (start > 0) flash("Resuming from ${fmt(start)}")
         resolveAndPlay(p, start) { msg -> failover(msg, hard = true) }
@@ -407,6 +410,9 @@ class PlayerActivity : ComponentActivity(), EngineListener {
             startedOk = true; stallSince = 0L
             ServerHealth.markAlive(current?.url)
         }
+        if (e.isPlaying && !fpsMatched) matchFrameRate(e.frameRate)
+        // how fast this server really delivered, for Settings > Servers
+        if (e.isPlaying && pos.value > 15_000) current?.sourceId?.let { sid -> (e as? ExoEngine)?.speedBps()?.takeIf { it > 0 }?.let { Store.recordSpeed(serverName(sid, current?.url), it) } }
         if (pendingSubSelect) {
             val tracks = e.subtitleTracks()
             val t = tracks.firstOrNull { it.label.contains("os_") } ?: tracks.lastOrNull()
@@ -485,7 +491,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         while (altIdx < req.seriesAlts.size) {
             val alt = req.seriesAlts[altIdx++]
             val p = findEpisode(alt, nums) ?: continue
-            return serverName(alt.sourceId) to p
+            return serverName(alt.sourceId, p.url) to p
         }
         return null
     }
@@ -555,9 +561,9 @@ class PlayerActivity : ComponentActivity(), EngineListener {
             val nums = episodeNums()
             val (name, p) = if (nums != null) {
                 val alt = req.seriesAlts.getOrNull(index) ?: return@launch
-                flash("Loading ${serverName(alt.sourceId)}…")
+                flash("Loading ${serverName(alt.sourceId, alt.url)}…")
                 val ep = findEpisode(alt, nums) ?: run { flash("This episode isn't on that server"); return@launch }
-                serverName(alt.sourceId) to ep
+                serverName(alt.sourceId, ep.url) to ep
             } else {
                 val s = req.servers.getOrNull(index) ?: return@launch
                 serverIdx = index
@@ -823,6 +829,18 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         resolveAndPlay(p, engine?.position ?: 0) { msg -> error.value = msg }
     }
 
+    private fun toggleNight() {
+        val on = !night.value
+        night.value = on
+        Store.nightMode = on
+        val e = engine
+        if (on && e is ExoEngine && e.mayPassThrough()) {
+            val p = current; val at = e.position
+            if (p != null) { newEngine(false); startPlayable(p, at) }
+        } else if (e != null && !e.setNight(on) && on) { flash("Night mode needs the main player · switch in Settings > Player engine"); return }
+        flash(if (on) "Night mode on · softer loud scenes, clear speech" else "Night mode off")
+    }
+
     private fun toggleBoost() {
         val on = !boost.value
         boost.value = on
@@ -912,7 +930,33 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         hideSystemUi()
     }
 
+    /** The TV's own display mode before we changed it for a movie's frame rate. */
+    private var fpsMatched = false
+
+    /**
+     * Switch the TV to a refresh rate that is a whole multiple of the movie's frame rate (24 fps on 24 or 48 Hz,
+     * 25 on 50 Hz...), so slow pans don't judder. Same resolution only; the TV may blank for a second.
+     */
+    private fun matchFrameRate(fps: Float) {
+        if (fpsMatched || !tv || !Store.matchFrameRate || fps < 20f || android.os.Build.VERSION.SDK_INT < 23) return
+        val display = window.decorView.display ?: return
+        val cur = display.mode
+        fun fits(rate: Float): Boolean { val k = rate / fps; return k >= 0.99f && kotlin.math.abs(k - kotlin.math.round(k)) < 0.004f }
+        if (fits(cur.refreshRate)) { fpsMatched = true; return }
+        val best = display.supportedModes
+            .filter { it.physicalWidth == cur.physicalWidth && it.physicalHeight == cur.physicalHeight && fits(it.refreshRate) }
+            .minByOrNull { it.refreshRate } ?: run { fpsMatched = true; return }
+        fpsMatched = true
+        window.attributes = window.attributes.also { it.preferredDisplayModeId = best.modeId }
+    }
+
+    private fun restoreDisplayMode() {
+        if (android.os.Build.VERSION.SDK_INT >= 23 && window.attributes.preferredDisplayModeId != 0)
+            window.attributes = window.attributes.also { it.preferredDisplayModeId = 0 }
+    }
+
     override fun onDestroy() {
+        restoreDisplayMode()
         saveProgress()
         engine?.release()
         engine = null
@@ -1041,10 +1085,11 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                     }
                     // what Audio boost does, shown in the empty middle of the row while it's highlighted
                     Box(Modifier.weight(1f).padding(end = 20.dp), contentAlignment = Alignment.CenterEnd) {
-                        if (boostFocused.value && tv) Text(
+                        val hint = soundHint.value
+                        if (hint != null && tv) Text(
                             androidx.compose.ui.text.buildAnnotatedString {
-                                pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)); append("Audio boost"); pop()
-                                append(" · makes quiet movies louder and dialogue clearer")
+                                pushStyle(androidx.compose.ui.text.SpanStyle(color = Color.White, fontWeight = FontWeight.Bold)); append(hint.substringBefore("|")); pop()
+                                append(" · " + hint.substringAfter("|"))
                             },
                             color = Tc.muted, style = MaterialTheme.typography.bodyMedium, maxLines = 1,
                             overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis, modifier = Modifier.padding(bottom = 18.dp),
@@ -1055,7 +1100,8 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                     if (!isLive && (req.servers.size > 1 || (req.episodeNums != null && req.seriesAlts.isNotEmpty())))
                         CtlButton(Icons.Filled.Dns, "Servers") { panel.value = Panel.SERVERS }
                     CtlButton(Icons.Filled.Audiotrack, "Audio") { panel.value = Panel.AUDIO }
-                    BoostButton()
+                    SoundSwitch("Audio boost", "makes quiet movies louder and dialogue clearer", boost.value) { toggleBoost() }
+                    SoundSwitch("Night mode", "softer loud scenes, speech stays clear", night.value) { toggleNight() }
                     CtlButton(Icons.Filled.Subtitles, "Subtitles") { panel.value = Panel.SUBS }
                     if (!isLive) CtlButton(Icons.Filled.Speed, "Speed") { panel.value = Panel.SPEED }
                     CtlButton(Icons.Filled.AspectRatio, "Picture") { panel.value = Panel.FIT }
@@ -1165,14 +1211,16 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         }
     }
 
-    /** Audio boost: a round button like the others, with a small on/off switch inside. */
+    /** Audio boost / Night mode: a round button like the others, with a small on/off switch inside. */
     @Composable
-    private fun BoostButton() {
+    private fun SoundSwitch(name: String, what: String, on: Boolean, onToggle: () -> Unit) {
         val interaction = remember { MutableInteractionSource() }
         val focused by interaction.collectIsFocusedAsState()
-        LaunchedEffect(focused) { boostFocused.value = focused; if (focused) lastInteraction = System.currentTimeMillis() }
+        LaunchedEffect(focused) {
+            if (focused) { soundHint.value = "$name|$what"; lastInteraction = System.currentTimeMillis() }
+            else if (soundHint.value?.startsWith("$name|") == true) soundHint.value = null
+        }
         val lift = animateFloatAsState(if (focused) 1.08f else 1f, tween(150), label = "lift")
-        val on = boost.value
         val knob by androidx.compose.animation.core.animateDpAsState(if (on) 12.dp else 2.dp, tween(160), label = "knob")
         val track = if (on) Tc.accent else if (focused) Color.Black.copy(alpha = 0.25f) else Color.White.copy(alpha = 0.35f)
         Column(horizontalAlignment = Alignment.CenterHorizontally) {
@@ -1180,7 +1228,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                 Modifier.graphicsLayer { scaleX = lift.value; scaleY = lift.value }
                     .clip(RoundedCornerShape(50))
                     .background(if (focused) Color.White else Color.Transparent)
-                    .clickable(interactionSource = interaction, indication = null) { lastInteraction = System.currentTimeMillis(); toggleBoost() }
+                    .clickable(interactionSource = interaction, indication = null) { lastInteraction = System.currentTimeMillis(); onToggle() }
                     .padding(10.dp)
                     .size(24.dp),
                 contentAlignment = Alignment.Center,
@@ -1190,7 +1238,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                 }
             }
             Box(Modifier.height(18.dp).padding(top = 4.dp)) {
-                if (focused && tv) Text("Audio boost", color = Color.White, style = MaterialTheme.typography.labelSmall)
+                if (focused && tv) Text(name, color = Color.White, style = MaterialTheme.typography.labelSmall)
             }
         }
     }
@@ -1338,7 +1386,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                 ?: subResults.value.orEmpty().map { r -> Opt(r.display, false) { useOnlineSub(r) } })
             Panel.SERVERS -> "Servers" to (if (req.episodeNums != null)
                 listOf(Opt("${serverLabel.value ?: "Current server"} (playing)", true) {}) +
-                    req.seriesAlts.mapIndexed { i, a -> Opt(serverName(a.sourceId), false) { switchServer(i) } }
+                    req.seriesAlts.mapIndexed { i, a -> Opt(serverName(a.sourceId, a.url), false) { switchServer(i) } }
             else req.servers.mapIndexed { i, sv -> Opt(sv.name, i == serverIdx) { if (i != serverIdx) switchServer(i) } })
             Panel.SPEED -> "Speed" to listOf(0.75f, 1f, 1.25f, 1.5f, 2f).map { s -> Opt(if (s == 1f) "Normal" else "${s}x", speed.value == s) { speed.value = s; e?.setSpeed(s) } }
             Panel.FIT -> "Picture" to Fit.entries.map { f -> Opt(f.label, fit.value == f) { fit.value = f; e?.setFit(f) } }

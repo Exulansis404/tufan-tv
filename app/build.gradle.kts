@@ -15,7 +15,8 @@ android {
         minSdk = 21
         targetSdk = 34
         versionCode = buildNumber
-        versionName = "1.0.$buildNumber"
+        // 1.1 started at build 57 (New Year 2027): 1.1.0, 1.1.1, ...
+        versionName = if (buildNumber >= 57) "1.1.${buildNumber - 57}" else "1.0.$buildNumber"
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         buildConfigField("String", "TMDB_KEY", "\"070fb2a04b3d3d0640dac8d65342a79a\"")
@@ -101,6 +102,7 @@ dependencies {
     implementation("androidx.compose.material:material-icons-extended")
     implementation("androidx.activity:activity-compose:1.9.3")
     implementation("androidx.core:core-ktx:1.15.0")
+    implementation("androidx.tvprovider:tvprovider:1.0.0")
     // installs the precompiled (baseline) profiles that ship with Compose, so scrolling is smooth from the first run
     implementation("androidx.profileinstaller:profileinstaller:1.4.1")
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")

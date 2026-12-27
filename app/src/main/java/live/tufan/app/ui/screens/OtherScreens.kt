@@ -324,6 +324,22 @@ fun MyListScreen() {
 fun SettingsScreen() {
     val tv = LocalIsTv.current
     var key by remember { mutableStateOf(Store.tmdbKey.value) }
+    // Servers: how quickly each one answers right now, measured when Settings opens (and on Check again)
+    var pingRound by remember { mutableStateOf(0) }
+    val pings = remember { androidx.compose.runtime.mutableStateMapOf<String, Long>() }
+    val speeds = remember(pingRound) { Store.speeds() }
+    LaunchedEffect(pingRound) {
+        pings.clear()
+        serverRows.forEach { r ->
+            launch(kotlinx.coroutines.Dispatchers.IO) {
+                val url = r.probe ?: Catalog.source(r.sourceId)?.probeUrl ?: return@launch
+                val t0 = System.nanoTime()
+                val ok = kotlinx.coroutines.withTimeoutOrNull(6000) { live.tufan.app.net.Http.reachable(url) } ?: false
+                val ms = (System.nanoTime() - t0) / 1_000_000
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { pings[r.name] = if (ok) ms else -1L }
+            }
+        }
+    }
     LazyColumn(Modifier.fillMaxSize(), contentPadding = PaddingValues(start = screenPad(), end = screenPad(), bottom = 40.dp)) {
         item { PhoneTopBar("Settings") }
         if (tv) item { Text("Settings", style = MaterialTheme.typography.headlineMedium, modifier = Modifier.padding(top = 28.dp, bottom = 8.dp)) }
@@ -352,6 +368,15 @@ fun SettingsScreen() {
             }
         }
 
+        if (tv) item {
+            var fps by remember { mutableStateOf(Store.matchFrameRate) }
+            SettingRow(
+                title = "Match frame rate",
+                sub = if (fps) "On: the TV switches to each movie's frame rate for smoother motion (the screen may go black for a second)" else "Off",
+                dot = if (fps) Tc.green else Tc.faint,
+                action = if (fps) "Turn off" else "Turn on",
+            ) { fps = !fps; Store.matchFrameRate = fps }
+        }
         item { Header("Live TV") }
         item {
             SettingRow(
@@ -374,21 +399,39 @@ fun SettingsScreen() {
         item {
             Column {
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    Text("Green = reachable from your connection. Turn a server off to hide it everywhere.", color = Tc.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f))
-                    PillButton("Re-check", onClick = { Catalog.refreshStatus(reset = true) }, small = true)
+                    Text(
+                        "How each server is doing on your connection. Speeds come from what you last watched on it. Hide a server to leave it out everywhere.",
+                        color = Tc.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.weight(1f),
+                    )
+                    PillButton("Check again", onClick = { Catalog.refreshStatus(reset = true); pingRound++ }, small = true)
                 }
                 Spacer(Modifier.height(8.dp))
             }
         }
-        items(Catalog.all, key = { it.id }) { s ->
-            val ok = Catalog.status[s.id]
-            val hidden = Store.hiddenSources.contains(s.id)
+        items(serverRows, key = { it.name }) { r ->
+            val ok = Catalog.status[r.sourceId]
+            val ms = pings[r.name]
+            val sp = speeds[r.name]?.takeIf { System.currentTimeMillis() - it.second < 7L * 24 * 3600_000 }
+            val mbs = sp?.first?.let { it / 8.0 / 1_000_000 }
+            val recentSlow = sp != null && mbs!! < 1.0 && System.currentTimeMillis() - sp.second < 3600_000
+            val hidden = Store.hiddenSources.contains(r.sourceId)
+            val state = when {
+                ok == false || ms == -1L -> "Not answering"
+                ok == null && ms == null -> "Checking…"
+                recentSlow || (ms != null && ms > 600) -> "Slow right now"
+                else -> "Fast"
+            }
+            val speedText = when {
+                mbs != null -> "%.1f MB/s".format(mbs)
+                ms != null && ms >= 0 -> "answers in $ms ms"
+                else -> null
+            }
             SettingRow(
-                title = s.name,
-                sub = when (ok) { true -> "Online"; false -> "Not reachable"; null -> "Checking…" } + if (hidden) " · hidden" else "",
-                dot = when (ok) { true -> Tc.green; false -> Tc.accent; null -> Tc.faint },
+                title = r.name,
+                sub = listOfNotNull(r.what, state, speedText).joinToString(" · ") + (if (state == "Slow right now") " · may buffer" else "") + if (hidden) " · hidden" else "",
+                dot = when (state) { "Fast" -> Tc.green; "Slow right now" -> Color(0xFFF2C66D); "Checking…" -> Tc.faint; else -> Tc.accent },
                 action = if (hidden) "Show" else "Hide",
-            ) { Store.toggleSource(s.id) }
+            ) { Store.toggleSource(r.sourceId) }
         }
 
         item { Header("Movie information (TMDB)") }
@@ -485,3 +528,22 @@ private fun UpdateRow() {
         androidx.compose.material3.LinearProgressIndicator(progress = { p }, color = Tc.accent, trackColor = Tc.surface3, modifier = Modifier.padding(top = 8.dp).widthIn(max = 420.dp).fillMaxWidth())
     }}
 }
+
+
+/** A server as people know it. The file library is two machines (SAM FTP and Tufan FTP), each checked on its own. */
+private class ServerRow(val name: String, val what: String, val sourceId: String, val probe: String? = null)
+
+private val serverRows = listOf(
+    ServerRow("Circle FTP", "Movies & series", "circle"),
+    ServerRow("Movie Mazic", "Movies & Live TV", "mazic"),
+    ServerRow("MovieHaat", "Movies", "haat"),
+    ServerRow("Discovery FTP", "Movies & series", "dflix"),
+    ServerRow("FTP BD", "Movies & series", "ftpbd"),
+    ServerRow("Relax Time", "Movies & series", "relax"),
+    ServerRow("SAM FTP", "File library", "files", "http://172.16.50.7/"),
+    ServerRow("Tufan FTP", "File library", "files", "http://10.247.249.2/"),
+    ServerRow("Live TV · A", "Live channels", "live1"),
+    ServerRow("Live TV · B", "Live channels", "live2"),
+    ServerRow("Live TV · C", "Live channels", "live4"),
+    ServerRow("Live TV · D", "Live channels", "live6"),
+)

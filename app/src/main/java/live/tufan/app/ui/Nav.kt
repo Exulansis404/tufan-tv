@@ -25,6 +25,7 @@ sealed interface Dest {
     data class Grid(val feedKey: String) : Dest
     data class Folder(val url: String, val title: String) : Dest
     data class ShelfDest(val shelf: Shelf) : Dest
+    data object History : Dest
 }
 
 /** A small pop-up list of actions (long-press / Menu key). */

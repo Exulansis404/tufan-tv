@@ -88,6 +88,13 @@ fun LibraryScreen() {
                 Text("Every movie and show on the file servers, organised in one place.", color = Tc.muted, style = MaterialTheme.typography.bodyMedium)
             }
         }
+        // Watch history first: everything you've watched, with dates
+        item(span = { GridItemSpan(maxLineSpan) }) {
+            Text("You", style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 14.dp))
+        }
+        item(key = "__history") {
+            ShelfTile(Shelf("__history", "Watch history", "You", emptyList())) { Nav.push(Dest.History) }
+        }
         sections.forEach { (title, list) ->
             item(span = { GridItemSpan(maxLineSpan) }) {
                 Text(title, style = MaterialTheme.typography.titleLarge, modifier = Modifier.padding(top = 14.dp))
@@ -208,3 +215,74 @@ private fun FileRow(e: DirEntry, onClick: () -> Unit) {
 
 @Suppress("unused")
 private fun unusedIcons() = listOf(Icons.Filled.Folder, Playable("", ""))
+
+
+/** Watch history: everything watched, newest first, with when. Hold OK to remove one line. */
+@Composable
+fun HistoryScreen() {
+    val tv = LocalIsTv.current
+    val ctx = LocalContext.current
+    val screen = live.tufan.app.ui.LocalScreenKey.current
+    val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    val log = live.tufan.app.data.Store.watchLogList()
+    androidx.compose.foundation.lazy.LazyColumn(
+        Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(start = screenPad(), end = screenPad(), bottom = 40.dp),
+        verticalArrangement = Arrangement.spacedBy(10.dp),
+    ) {
+        item(key = "top") {
+            Column {
+                PhoneTopBar("Watch history")
+                Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = if (tv) 28.dp else 0.dp, bottom = 8.dp)) {
+                    Column(Modifier.weight(1f)) {
+                        if (tv) Text("Watch history", style = MaterialTheme.typography.headlineMedium)
+                        Text(
+                            if (log.isEmpty()) "Nothing yet. Anything you watch for more than a minute shows up here."
+                            else "${log.size} titles · hold OK on one to remove it",
+                            color = Tc.muted, style = MaterialTheme.typography.bodyMedium,
+                        )
+                    }
+                    if (log.isNotEmpty()) live.tufan.app.ui.components.PillButton("Clear history", onClick = {
+                        Nav.showMenu("Clear all of your watch history?", "Clear history" to { live.tufan.app.data.Store.clearWatchLog() })
+                    }, small = true)
+                }
+            }
+        }
+        items(log.toList(), key = { it.item.key }) { w ->
+            live.tufan.app.ui.components.FocusCard(
+                { Nav.open(ctx, w.item) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), focusKey = "h/" + w.item.key,
+                onLongClick = {
+                    Nav.showMenu(w.item.title, "Remove from history" to {
+                        Nav.removeKeepingFocus(screen, "h/", live.tufan.app.data.Store.watchLog.map { it.item.key }, w.item.key, fm) {
+                            live.tufan.app.data.Store.forgetWatched(w.item.key)
+                        }
+                    })
+                },
+            ) { focused ->
+                Row(Modifier.fillMaxWidth().background(if (focused) Color.White else Tc.surface).padding(10.dp), verticalAlignment = Alignment.CenterVertically) {
+                    live.tufan.app.ui.components.Poster(w.item, Modifier.width(54.dp).height(80.dp).clip(RoundedCornerShape(8.dp)))
+                    Spacer(Modifier.width(14.dp))
+                    Column(Modifier.weight(1f)) {
+                        Text(w.item.title, style = MaterialTheme.typography.titleMedium, color = if (focused) Color(0xFF0B0B10) else Color.White, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Text(listOfNotNull(w.item.year, if (w.item.kind == Kind.SERIES) "Series" else "Movie", w.label).joinToString(" · "),
+                            style = MaterialTheme.typography.bodySmall, color = if (focused) Color(0xFF55556A) else Tc.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                    }
+                    Text(whenText(w.time), style = MaterialTheme.typography.bodySmall, color = if (focused) Color(0xFF55556A) else Tc.muted)
+                }
+            }
+        }
+    }
+}
+
+/** "Today, 9:40 PM", "Yesterday", "Mon, 21 Dec". */
+private fun whenText(t: Long): String {
+    val now = java.util.Calendar.getInstance()
+    val c = java.util.Calendar.getInstance().apply { timeInMillis = t }
+    fun sameDay(a: java.util.Calendar, b: java.util.Calendar) = a.get(java.util.Calendar.YEAR) == b.get(java.util.Calendar.YEAR) && a.get(java.util.Calendar.DAY_OF_YEAR) == b.get(java.util.Calendar.DAY_OF_YEAR)
+    val y = (now.clone() as java.util.Calendar).apply { add(java.util.Calendar.DAY_OF_YEAR, -1) }
+    return when {
+        sameDay(c, now) -> "Today, " + java.text.SimpleDateFormat("h:mm a", java.util.Locale.getDefault()).format(java.util.Date(t))
+        sameDay(c, y) -> "Yesterday"
+        else -> java.text.SimpleDateFormat("EEE, d MMM", java.util.Locale.getDefault()).format(java.util.Date(t))
+    }
+}

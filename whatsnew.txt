@@ -1,4 +1,8 @@
-• Audio boost in the player: makes quiet movies louder and dialogue clearer, remembered for each title
-• My List now shows on Home, right under Continue watching. Hold OK on any poster to add or remove it
-• More like this on title pages: similar titles that are on your servers
-• Live TV: a Recent group with your last 8 channels
+Tufan 1.1 · Happy New Year!
+• Your Continue watching now shows on the Google TV home screen
+• Servers are called by their real names (Circle FTP, SAM FTP…)
+• Play picks the best version your TV can show, and hides ones it can't play
+• Smoother motion: the TV switches to each movie's frame rate
+• Night mode in the player: softer loud scenes, clear speech
+• Settings › Servers shows how fast each server is right now
+• Library › Watch history: everything you've watched, with dates

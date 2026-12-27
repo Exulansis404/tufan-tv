@@ -15,6 +15,7 @@ class App : Application(), ImageLoaderFactory {
         instance = this
         live.tufan.app.util.Diag.install(this)
         Store.init(this)
+        Thread { live.tufan.app.util.DeviceCaps.init(this) }.start()
         live.tufan.app.data.HomeCache.init(this)
         Catalog.init()
         live.tufan.app.data.CastLink.start(this)

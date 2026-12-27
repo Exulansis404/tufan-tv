@@ -75,11 +75,20 @@ import live.tufan.app.ui.components.tvEntry
 import live.tufan.app.ui.theme.LocalIsTv
 import live.tufan.app.ui.theme.Tc
 
-/** Neutral server names so the app feels like one service. */
-fun serverName(sourceId: String?): String {
-    val order = listOf("circle", "mazic", "haat", "dflix", "ftpbd", "relax", "files")
-    val i = order.indexOf(sourceId)
-    return if (i >= 0) "Server ${i + 1}" else "Server"
+/** The server's real name, as people know it. The file library is two machines, told apart by address. */
+fun serverName(sourceId: String?, url: String? = null): String = when (sourceId) {
+    "circle" -> "Circle FTP"
+    "mazic" -> "Movie Mazic"
+    "haat" -> "MovieHaat"
+    "dflix" -> "Discovery FTP"
+    "ftpbd" -> "FTP BD"
+    "relax" -> "Relax Time"
+    "files" -> when {
+        url?.contains("172.16.50.") == true -> "SAM FTP"
+        url?.contains("10.247.249.") == true -> "Tufan FTP"
+        else -> "Tufan FTP"
+    }
+    else -> "Server"
 }
 
 private data class VersionOption(val label: String, val sub: String, val playable: Playable?, val alt: MediaItem?) {
@@ -172,8 +181,13 @@ fun DetailScreen(rawItem: MediaItem) {
                 else -> 0
             }
         }
+        // Best first: servers that work, answer quickly enough to stream (under ~0.4 s), then the best picture
+        // this TV shows, then the server you used last for this title, then the quickest.
+        fun responsive(v: VersionOption) = v.playable?.url?.let { u -> speeds[u] }?.let { it < 400 } ?: true
         val rest = all.filter { it !== first }.sortedWith(compareBy<VersionOption>(
             { health(it) },
+            { if (responsive(it)) 0 else 1 },
+            { -live.tufan.app.util.DeviceCaps.qualityScore(it.label + " " + (it.playable?.url ?: it.alt?.title ?: "")) },
             { val ps = Store.titlePrefs(item).source; if (ps != null && it.sourceId == ps) 0 else 1 },
             { it.playable?.url?.let { u -> speeds[u] } ?: Long.MAX_VALUE },
         ))
@@ -213,15 +227,18 @@ fun DetailScreen(rawItem: MediaItem) {
     }
 
     val prefSource = remember(item.key) { Store.titlePrefs(item).source }
-    val versionOptionsRaw: List<VersionOption> = buildList {
+    val versionOptionsAll: List<VersionOption> = buildList {
         d?.versions?.forEach { p ->
             val lbl = p.label?.takeIf { it.isNotBlank() } ?: listOfNotNull(shown.quality, shown.subtitle).joinToString(" · ").ifBlank { "Play" }
-            add(VersionOption(lbl, serverName(p.sourceId ?: item.sourceId), p, null))
+            add(VersionOption(lbl, serverName(p.sourceId ?: item.sourceId, p.url), p, null))
         }
         if (!isSeries) alts.forEach { a ->
-            add(VersionOption(listOfNotNull(a.quality, a.subtitle).joinToString(" · ").ifBlank { "Play" }, serverName(a.sourceId), null, a))
+            add(VersionOption(listOfNotNull(a.quality, a.subtitle).joinToString(" · ").ifBlank { "Play" }, serverName(a.sourceId, a.url), null, a))
         }
     }
+    // versions this TV can't decode are hidden (unless there's nothing else: then VLC tries in software)
+    val versionOptionsRaw = versionOptionsAll.filter { live.tufan.app.util.DeviceCaps.canPlay(it.label + " " + (it.playable?.url ?: it.alt?.title ?: "")) }
+        .ifEmpty { versionOptionsAll }
 
     LaunchedEffect(versionOptionsRaw.map { it.playable?.url }) {
         val urls = versionOptionsRaw.mapNotNull { it.playable?.url?.takeIf { u -> u.startsWith("http") } }
@@ -402,7 +419,7 @@ fun DetailScreen(rawItem: MediaItem) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(seriesSources.distinctBy { it.key }, key = { it.key }) { src ->
-                            Chip(listOfNotNull(serverName(src.sourceId), src.quality, src.subtitle).joinToString(" · "), src.key == active.key) {
+                            Chip(listOfNotNull(serverName(src.sourceId, src.url), src.quality, src.subtitle).joinToString(" · "), src.key == active.key) {
                                 active = src
                                 Store.updateTitlePrefs(item) { it.copy(source = src.sourceId) }
                             }
@@ -410,7 +427,7 @@ fun DetailScreen(rawItem: MediaItem) {
                     }
                 }
                 if (switching) item(key = "switching") {
-                    Text("Loading episodes from ${serverName(active.sourceId)}…", color = Tc.muted, style = MaterialTheme.typography.bodySmall,
+                    Text("Loading episodes from ${serverName(active.sourceId, active.url)}…", color = Tc.muted, style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(start = screenPad(), top = 4.dp))
                 }
             }

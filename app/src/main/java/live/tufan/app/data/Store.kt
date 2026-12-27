@@ -104,6 +104,12 @@ object Store {
         if (idx >= 0) history.removeAt(idx)
         newEpisode.remove(item.key)
         history.add(0, HistoryEntry(item, position, duration, episodeLabel, playUrl, System.currentTimeMillis(), seasonProgress, caughtUp))
+        // Watch history: anything watched for more than a minute (or finished)
+        if (position >= 60_000 || (position == 0L && duration == 0L) || caughtUp) {
+            val last = watchLogList().firstOrNull()
+            if (last == null || last.item.key != item.key || System.currentTimeMillis() - last.time > 60_000 || last.label != episodeLabel)
+                logWatched(item, if (position == 0L && duration == 0L) null else episodeLabel)
+        }
         while (history.size > 60) history.removeAt(history.size - 1)
         persistHistory()
     }
@@ -119,6 +125,7 @@ object Store {
     }
 
     private fun persistHistory() {
+        runCatching { live.tufan.app.util.WatchNext.requestSync(live.tufan.app.App.instance) }
         val a = JSONArray()
         history.forEach { h ->
             a.put(JSONObject().apply {
@@ -228,6 +235,41 @@ object Store {
     fun markItemWatched(item: MediaItem) {
         prefs.edit().putBoolean("wi:" + item.key.hashCode(), true).apply()
         progressVersion.value++
+        logWatched(item, null)
+    }
+
+    /** One line of Watch history: the title, what you watched of it (an episode), and when. */
+    data class Watched(val item: MediaItem, val label: String?, val time: Long)
+
+    /** Everything you've watched, newest first (one line per title, up to 300). */
+    val watchLog = androidx.compose.runtime.mutableStateListOf<Watched>()
+    private var watchLogLoaded = false
+    fun watchLogList(): List<Watched> {
+        if (!watchLogLoaded) {
+            watchLogLoaded = true
+            runCatching {
+                val a = org.json.JSONArray(prefs.getString("watchLog", "[]"))
+                for (i in 0 until a.length()) a.optJSONObject(i)?.let { o ->
+                    watchLog += Watched(MediaItem.fromJson(o.getJSONObject("i")), o.optString("l").ifBlank { null }, o.optLong("t"))
+                }
+            }
+        }
+        return watchLog
+    }
+    fun logWatched(item: MediaItem, label: String?) {
+        watchLogList()
+        val old = watchLog.firstOrNull { it.item.key == item.key }
+        watchLog.removeAll { it.item.key == item.key }
+        watchLog.add(0, Watched(item, label ?: old?.label, System.currentTimeMillis()))
+        while (watchLog.size > 300) watchLog.removeAt(watchLog.lastIndex)
+        saveWatchLog()
+    }
+    fun forgetWatched(key: String) { watchLogList(); watchLog.removeAll { it.item.key == key }; saveWatchLog() }
+    fun clearWatchLog() { watchLogList(); watchLog.clear(); saveWatchLog() }
+    private fun saveWatchLog() {
+        val a = org.json.JSONArray()
+        watchLog.forEach { w -> a.put(org.json.JSONObject().put("i", w.item.toJson()).put("l", w.label ?: "").put("t", w.time)) }
+        prefs.edit().putString("watchLog", a.toString()).apply()
     }
 
     // ------------------------------------------------------------ per-title preferences
@@ -280,6 +322,28 @@ object Store {
         if (recentChannels.isEmpty() && prefs.contains("recentch")) loadRecentChannels()
         return recentChannels.toList()
     }
+
+    /** Night mode in the player: stays on until it's switched off. */
+    /** The last real streaming speed seen from each server (by name), for Settings > Servers. */
+    fun recordSpeed(server: String, bitsPerSecond: Long) {
+        val o = runCatching { org.json.JSONObject(prefs.getString("speeds", "{}")) }.getOrDefault(org.json.JSONObject())
+        o.put(server, org.json.JSONObject().put("bps", bitsPerSecond).put("t", System.currentTimeMillis()))
+        prefs.edit().putString("speeds", o.toString()).apply()
+    }
+    /** Server name to (bits per second, when). */
+    fun speeds(): Map<String, Pair<Long, Long>> = runCatching {
+        val o = org.json.JSONObject(prefs.getString("speeds", "{}"))
+        o.keys().asSequence().associateWith { k -> o.getJSONObject(k).let { it.optLong("bps") to it.optLong("t") } }
+    }.getOrDefault(emptyMap())
+
+    /** Switch the TV to the movie's frame rate while it plays (smoother pans). */
+    var matchFrameRate: Boolean
+        get() = prefs.getBoolean("matchFps", true)
+        set(v) { prefs.edit().putBoolean("matchFps", v).apply() }
+
+    var nightMode: Boolean
+        get() = prefs.getBoolean("nightMode", false)
+        set(v) { prefs.edit().putBoolean("nightMode", v).apply() }
 
     var lastChannel: String?
         get() = prefs.getString("lastch", null)

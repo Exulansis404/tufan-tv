@@ -90,6 +90,21 @@ import live.tufan.app.ui.theme.Tc
 import live.tufan.app.ui.theme.TufanTheme
 
 class MainActivity : ComponentActivity() {
+    override fun onNewIntent(intent: android.content.Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleResume(intent)
+    }
+
+    /** The "resume" extra (from the TV home screen): play that title from where it was left. */
+    private fun handleResume(i: android.content.Intent?) {
+        val key = i?.getStringExtra("resume") ?: return
+        i.removeExtra("resume")
+        val h = live.tufan.app.data.Store.history.firstOrNull { it.item.key == key }
+        if (h != null) Nav.resume(this, h)
+        else live.tufan.app.data.Store.watchLogList().firstOrNull { it.item.key == key }?.let { Nav.open(this, it.item) }
+    }
+
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val tv = intent?.getBooleanExtra("forceTv", false) == true || isTv(this)
@@ -117,8 +132,11 @@ class MainActivity : ComponentActivity() {
             }
         }
         val crash = live.tufan.app.util.Diag.takeCrash()
+        // Opened from Continue watching on the Google TV home screen: resume that title
+        if (savedInstanceState == null) handleResume(intent)
+        WhatsNew.check(this)
         // Optionally jump straight back into the last live channel on TV.
-        if (savedInstanceState == null && intent?.getStringExtra("tab") == null && tv &&
+        if (savedInstanceState == null && intent?.getStringExtra("tab") == null && intent?.getStringExtra("resume") == null && tv &&
             live.tufan.app.data.Store.startWithLastChannel.value && crash == null
         ) {
             val last = live.tufan.app.data.Store.lastChannel
@@ -174,6 +192,8 @@ private fun tabIcon(t: Tab): ImageVector = when (t) {
 /** Start-up state: the splash stays until the first content arrives (or the servers turn out to be offline). */
 object Startup {
     val contentReady = mutableStateOf(false)
+    /** The startup screen has faded out (the What's new screen waits for this). */
+    val splashGone = mutableStateOf(false)
     val startedAt = android.os.SystemClock.uptimeMillis()
     /** test-only: skip the off-network notice so layouts can be checked on an emulator */
     var demo = false
@@ -274,6 +294,7 @@ private fun Root() {
             }
         }
         StartupSplash()
+        WhatsNewOverlay(Startup.splashGone.value)
         UpdateDialog()
         ActionMenu()
     }
@@ -316,6 +337,7 @@ private fun Content(tab: Tab, holder: androidx.compose.runtime.saveable.Saveable
                     is Dest.Grid -> GridScreen(top.feedKey)
                     is Dest.Folder -> FolderScreen(top.url, top.title)
                     is Dest.ShelfDest -> FolderScreen(null, top.shelf.title, shelf = top.shelf)
+                    is Dest.History -> live.tufan.app.ui.screens.HistoryScreen()
                 }
             }
             return@CompositionLocalProvider
@@ -428,6 +450,7 @@ private fun StartupSplash() {
         val contentTab = tabNow in setOf(Tab.Home, Tab.Movies, Tab.Series, Tab.Live) && Nav.stack.isEmpty()
         if (ready || Catalog.allOffline || Startup.demo || (checked == total && !contentTab)) {
             kotlinx.coroutines.delay(if (ready) 250 else 0); visible = false
+            kotlinx.coroutines.delay(400); Startup.splashGone.value = true
         }
     }
     androidx.compose.animation.AnimatedVisibility(
@@ -438,8 +461,16 @@ private fun StartupSplash() {
                 .clickable(interactionSource = remember { MutableInteractionSource() }, indication = null) {},
             contentAlignment = Alignment.Center,
         ) {
+            val festive = remember { isNewYearSeason() }
+            if (festive) NewYearSparkles()
             Column(horizontalAlignment = Alignment.CenterHorizontally, modifier = Modifier.widthIn(max = 360.dp).padding(24.dp)) {
                 Image(painterResource(R.drawable.logo_full), "Tufan", modifier = Modifier.height(64.dp))
+                if (festive) {
+                    Spacer(Modifier.height(22.dp))
+                    Text("Happy New Year ${newYearNumber()}", color = NewYearGold, fontSize = 26.sp, fontWeight = FontWeight.ExtraBold)
+                    Spacer(Modifier.height(6.dp))
+                    Text("Thanks for watching with Tufan", color = Tc.muted, style = MaterialTheme.typography.bodyMedium)
+                }
                 Spacer(Modifier.height(28.dp))
                 val progress = if (checked < total) checked.toFloat() / total * 0.6f else 0.6f + 0.4f * (if (ready) 1f else 0.5f)
                 val anim by androidx.compose.animation.core.animateFloatAsState(progress, label = "p")
