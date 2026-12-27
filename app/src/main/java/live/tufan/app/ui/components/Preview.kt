@@ -37,7 +37,7 @@ import live.tufan.app.model.Playable
 import live.tufan.app.net.Http
 import live.tufan.app.ui.theme.LocalIsTv
 import live.tufan.app.util.DeviceCaps
-import live.tufan.app.util.Urls
+import live.tufan.app.net.Urls
 
 /**
  * Netflix-style preview while browsing (TV only). When the highlight has rested on a title for 2 seconds,
