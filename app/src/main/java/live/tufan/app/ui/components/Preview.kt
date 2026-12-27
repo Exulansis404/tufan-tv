@@ -155,13 +155,18 @@ fun CardPreviewOverlay() {
     androidx.compose.foundation.layout.BoxWithConstraints(Modifier.fillMaxSize()) {
         val screenW = constraints.maxWidth.toFloat(); val screenH = constraints.maxHeight.toFloat()
         with(density) {
-            val w = (b.width * 2.7f).coerceIn(300.dp.toPx(), 520.dp.toPx())
-            val videoH = w * 9f / 16f
-            val infoH = 84.dp.toPx()
-            val h = videoH + infoH
             val margin = 24.dp.toPx()
-            val x = (b.center.x - w / 2).coerceIn(margin + 76.dp.toPx(), screenW - w - margin)
-            val y = (b.center.y - h / 2).coerceIn(margin, screenH - h - margin)
+            val infoH = 84.dp.toPx()
+            val left = margin + 76.dp.toPx() // never over the side menu
+            // as wide as ~2.7 posters, but always small enough to fit the screen
+            val maxW = minOf(520.dp.toPx(), screenW - left - margin, (screenH - 2 * margin - infoH) * 16f / 9f)
+            if (maxW < 160.dp.toPx()) return@BoxWithConstraints
+            val w = (b.width * 2.7f).coerceAtLeast(300.dp.toPx()).coerceAtMost(maxW)
+            val videoH = w * 9f / 16f
+            val h = videoH + infoH
+            fun fit(v: Float, lo: Float, hi: Float) = if (hi < lo) lo else v.coerceIn(lo, hi)
+            val x = fit(b.center.x - w / 2, left, screenW - w - margin)
+            val y = fit(b.center.y - h / 2, margin, screenH - h - margin)
             androidx.compose.foundation.layout.Column(
                 Modifier
                     .offset { androidx.compose.ui.unit.IntOffset(x.toInt(), y.toInt()) }
