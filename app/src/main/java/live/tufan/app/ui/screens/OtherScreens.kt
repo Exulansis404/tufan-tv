@@ -369,6 +369,14 @@ fun SettingsScreen() {
         }
 
         if (tv) item {
+            SettingRow(
+                title = "Previews while browsing",
+                sub = if (Store.previews.value) "On: a title plays silently behind after the highlight rests on it for 2 seconds" else "Off",
+                dot = if (Store.previews.value) Tc.green else Tc.faint,
+                action = if (Store.previews.value) "Turn off" else "Turn on",
+            ) { Store.setPreviews(!Store.previews.value) }
+        }
+        if (tv) item {
             var fps by remember { mutableStateOf(Store.matchFrameRate) }
             SettingRow(
                 title = "Match frame rate",
@@ -376,6 +384,18 @@ fun SettingsScreen() {
                 dot = if (fps) Tc.green else Tc.faint,
                 action = if (fps) "Turn off" else "Turn on",
             ) { fps = !fps; Store.matchFrameRate = fps }
+        }
+        if (tv) item {
+            val ctx2 = androidx.compose.ui.platform.LocalContext.current
+            SettingRow(
+                title = "Tufan screensaver",
+                sub = "Pictures of titles on your servers while the TV is idle. Pick \"Tufan\" in your TV's screensaver settings",
+                dot = Tc.faint,
+                action = "Open",
+            ) {
+                val ok = runCatching { ctx2.startActivity(android.content.Intent(android.provider.Settings.ACTION_DREAM_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }.isSuccess
+                if (!ok) runCatching { ctx2.startActivity(android.content.Intent(android.provider.Settings.ACTION_SETTINGS).addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK)) }
+            }
         }
         item { Header("Live TV") }
         item {

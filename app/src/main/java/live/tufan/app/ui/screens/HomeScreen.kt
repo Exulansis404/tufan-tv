@@ -4,6 +4,7 @@ import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
+import androidx.compose.foundation.layout.aspectRatio
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -223,6 +224,8 @@ fun HomeScreen() {
         if (Store.favorites.isNotEmpty()) item(key = "mylist") {
             ItemRow("My List", Store.favorites.take(20), onItem = { Nav.open(ctx, it) }, onMore = { Nav.selectTab(Tab.MyList) }, id = "mylist")
         }
+        // Your shows: when the next episode of each series you watch comes out
+        item(key = "yourshows") { YourShowsRow() }
         if (channels.isNotEmpty()) {
             item(key = "live") {
                 Column(Modifier.padding(vertical = 8.dp)) {
@@ -267,6 +270,8 @@ private fun HomeBackdropView() {
         Crossfade(shown, animationSpec = androidx.compose.animation.core.tween(450), label = "backdrop") { it2 ->
             if (it2 != null) Poster(it2, Modifier.fillMaxSize(), wantBackdrop = true)
         }
+        // the highlighted title plays silently behind, after a 2-second rest
+        live.tufan.app.ui.components.BrowsePreview(live.tufan.app.ui.components.HomeBackdrop.focused.value, Modifier.fillMaxSize())
         Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Tc.bg, 0.38f to Tc.bg.copy(alpha = 0.82f), 0.75f to Color.Transparent)))
         Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Tc.bg)))
     }
@@ -361,5 +366,88 @@ private fun Hero(items: List<MediaItem>, loading: Boolean = false) {
                 }
             }
         }
+    }
+}
+
+
+/** Series you watch (Continue watching and My List), with when their next episode comes out (TMDB). */
+@Composable
+private fun YourShowsRow() {
+    val ctx = LocalContext.current
+    val tv = live.tufan.app.ui.theme.LocalIsTv.current
+    val shows = (Store.history.map { it.item } + Store.favorites)
+        .filter { it.kind == live.tufan.app.model.Kind.SERIES }.distinctBy { live.tufan.app.util.Names.mergeKey(it.title, null) }.take(10)
+    val schedules = remember { androidx.compose.runtime.mutableStateMapOf<String, live.tufan.app.data.Meta.Schedule>() }
+    LaunchedEffect(shows.map { it.key }) {
+        delay(1500) // after the rows above have loaded
+        shows.forEach { s ->
+            if (s.key !in schedules) runCatching { live.tufan.app.data.Meta.schedule(s.title, s.year) }.getOrNull()?.let { schedules[s.key] = it }
+        }
+    }
+    val known = shows.filter { it.key in schedules }
+    if (known.isEmpty()) return
+    Column(Modifier.padding(vertical = 8.dp)) {
+        live.tufan.app.ui.components.SectionTitle("Your shows", note = "When the next episode comes out")
+        live.tufan.app.ui.components.TvRow(
+            firstKey = "yourshows", id = "yourshows",
+            contentPadding = PaddingValues(horizontal = screenPad(), vertical = if (tv) 14.dp else 8.dp),
+            spacing = if (tv) 18.dp else 14.dp,
+        ) {
+            items(known, key = { it.key }) { show ->
+                val h = Store.history.firstOrNull { it.item.key == show.key }
+                ShowCard(show, h, schedules[show.key]!!) { if (h != null) Nav.resume(ctx, h) else Nav.open(ctx, show) }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ShowCard(show: MediaItem, h: live.tufan.app.data.HistoryEntry?, s: live.tufan.app.data.Meta.Schedule, onClick: () -> Unit) {
+    val tv = live.tufan.app.ui.theme.LocalIsTv.current
+    val fresh = Store.newEpisode[show.key] == true
+    val w = if (tv) 250.dp else 220.dp
+    val line = when {
+        fresh -> "A new episode is on the servers"
+        h?.caughtUp == true -> "You're up to date"
+        h?.episodeLabel != null -> (if (h.duration == 0L) "Next: " else "Watching: ") + h.episodeLabel
+        else -> "In My List"
+    }
+    val whenText = when {
+        fresh && s.lastDate != null -> "Came out " + dayText(s.lastDate, past = true)
+        s.nextDate != null -> "Airs " + dayText(s.nextDate, past = false) + (if (s.nextSeason != null && s.nextEpisode != null) " · S${s.nextSeason} · E${s.nextEpisode}" else "")
+        s.ended -> "Series finished"
+        else -> "No date announced yet"
+    }
+    Column(Modifier.width(w)) {
+        live.tufan.app.ui.components.FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), focusKey = "show/" + show.key) { _ ->
+            Box(Modifier.fillMaxSize()) {
+                Poster(show, Modifier.fillMaxSize(), wantBackdrop = true)
+                if (fresh) Text(
+                    "NEW EPISODE", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold,
+                    modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Tc.accent, RoundedCornerShape(5.dp)).padding(horizontal = 6.dp, vertical = 2.dp),
+                )
+            }
+        }
+        Spacer(Modifier.height(6.dp))
+        Text(show.title, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(line, style = MaterialTheme.typography.bodySmall, color = if (fresh) Tc.accent else Tc.muted, maxLines = 1, overflow = TextOverflow.Ellipsis)
+        Text(whenText, style = MaterialTheme.typography.bodySmall, color = Color(0xFFC9C9D3), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    }
+}
+
+/** "today", "tomorrow", "Friday", "Friday, 3 Jan" (or "yesterday", "Tuesday" for the past). */
+private fun dayText(iso: String, past: Boolean): String {
+    val d = runCatching { java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).parse(iso) }.getOrNull() ?: return iso
+    val today = java.util.Calendar.getInstance().apply { set(java.util.Calendar.HOUR_OF_DAY, 0); set(java.util.Calendar.MINUTE, 0); set(java.util.Calendar.SECOND, 0); set(java.util.Calendar.MILLISECOND, 0) }
+    val days = kotlin.math.round((d.time - today.timeInMillis) / 86_400_000.0).toInt()
+    val weekday = java.text.SimpleDateFormat("EEEE", java.util.Locale.getDefault()).format(d)
+    val full = java.text.SimpleDateFormat("EEEE, d MMM", java.util.Locale.getDefault()).format(d)
+    return when {
+        days == 0 -> "today"
+        days == 1 -> "tomorrow"
+        days == -1 -> "yesterday"
+        !past && days in 2..6 -> weekday
+        past && days in -6..-2 -> weekday
+        else -> full
     }
 }

@@ -1,6 +1,12 @@
 package live.tufan.app.ui.screens
 
+import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
+import androidx.compose.foundation.layout.height
+import androidx.compose.foundation.layout.offset
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.width
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
@@ -67,7 +73,112 @@ fun SectionScreen(series: Boolean) {
                 items(feeds, key = { it.key }) { f -> Chip(f.title, false) { Nav.push(Dest.Grid(f.key)) } }
             }
         }
+        // Browse by genre: big colour tiles, each opening a page of that genre's titles on the servers
+        item(key = "genres") {
+            Column(Modifier.padding(vertical = 6.dp)) {
+                live.tufan.app.ui.components.SectionTitle("Browse by genre")
+                live.tufan.app.ui.components.TvRow(
+                    firstKey = "genres", id = "genres",
+                    contentPadding = PaddingValues(horizontal = screenPad(), vertical = if (tv) 14.dp else 8.dp),
+                    spacing = if (tv) 16.dp else 12.dp,
+                ) {
+                    items(live.tufan.app.data.Genres.all, key = { it.name }) { g -> GenreTile(g) { Nav.push(Dest.Genre(g.name, series)) } }
+                }
+            }
+        }
         feeds.forEachIndexed { i, f -> item(key = f.key) { FeedRow(f.key, entry = i == 0) } }
+    }
+}
+
+@Composable
+private fun GenreTile(g: live.tufan.app.data.GenreDef, onClick: () -> Unit) {
+    val tv = LocalIsTv.current
+    live.tufan.app.ui.components.FocusCard(
+        onClick, Modifier.width(if (tv) 210.dp else 160.dp).height(if (tv) 118.dp else 90.dp),
+        shape = androidx.compose.foundation.shape.RoundedCornerShape(16.dp), focusKey = "g/" + g.name,
+    ) { _ ->
+        androidx.compose.foundation.layout.Box(
+            Modifier.fillMaxSize().background(androidx.compose.ui.graphics.Brush.linearGradient(listOf(g.from, g.to))),
+        ) {
+            androidx.compose.foundation.layout.Box(
+                Modifier.align(androidx.compose.ui.Alignment.BottomEnd).offset(x = 18.dp, y = 26.dp).size(110.dp)
+                    .background(androidx.compose.ui.graphics.Color.White.copy(alpha = 0.10f), androidx.compose.foundation.shape.CircleShape),
+            )
+            Text(g.name, color = androidx.compose.ui.graphics.Color.White, fontSize = if (tv) 20.sp else 16.sp,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.ExtraBold,
+                modifier = Modifier.align(androidx.compose.ui.Alignment.BottomStart).padding(start = 16.dp, bottom = 14.dp))
+        }
+    }
+}
+
+/** A genre's titles that are on the servers, from TMDB's lists (Popular / Newest / Top rated, or one language). */
+@Composable
+fun GenreScreen(name: String, series: Boolean) {
+    val ctx = LocalContext.current
+    val tv = LocalIsTv.current
+    val g = remember(name) { live.tufan.app.data.Genres.byName(name) } ?: run { Message("Not found"); return }
+    val kind = if (series) live.tufan.app.model.Kind.SERIES else live.tufan.app.model.Kind.MOVIE
+    var filter by remember(name, series) { mutableStateOf("Popular") }
+    var items by remember(name, series, filter) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    var page by remember(name, series, filter) { mutableStateOf(0) }
+    var loading by remember(name, series, filter) { mutableStateOf(false) }
+    var done by remember(name, series, filter) { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val state = rememberLazyGridState()
+    fun more() {
+        if (loading || done) return
+        loading = true
+        scope.launch {
+            // keep going through TMDB's pages until something new turns up (up to 4 pages at a time)
+            var added = 0; var tries = 0
+            while (added == 0 && tries < 4 && page < 25) {
+                page++; tries++
+                val got = runCatching { Catalog.genrePage(g, kind, filter, page) }.getOrDefault(emptyList())
+                val fresh = got.filter { n -> items.none { it.key == n.key } }
+                if (fresh.isNotEmpty()) { items = items + fresh; added += fresh.size }
+            }
+            if (added == 0) done = true
+            loading = false
+        }
+    }
+    LaunchedEffect(name, series, filter) { more() }
+    val nearEnd by remember { derivedStateOf { (state.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0) >= state.layoutInfo.totalItemsCount - 8 } }
+    LaunchedEffect(nearEnd, items.size) { if (nearEnd && items.isNotEmpty()) more() }
+    // fill the first screen
+    LaunchedEffect(items.size, loading) { if (!loading && !done && items.size in 1..17) more() }
+    LazyVerticalGrid(
+        columns = GridCells.Adaptive(if (tv) 140.dp else 108.dp),
+        state = state,
+        modifier = Modifier.fillMaxSize(),
+        contentPadding = PaddingValues(horizontal = screenPad(), vertical = 16.dp),
+        horizontalArrangement = Arrangement.spacedBy(if (tv) 20.dp else 12.dp),
+        verticalArrangement = Arrangement.spacedBy(if (tv) 22.dp else 16.dp),
+    ) {
+        item(span = { GridItemSpan(maxLineSpan) }, key = "head") {
+            Column {
+                PhoneTopBar(name)
+                if (tv) Row(verticalAlignment = androidx.compose.ui.Alignment.Bottom, modifier = Modifier.padding(top = 12.dp, bottom = 8.dp)) {
+                    Text(name, style = MaterialTheme.typography.headlineMedium)
+                    Text("   ${if (series) "Series" else "Movies"} on your servers", color = Tc.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.padding(bottom = 4.dp))
+                }
+                LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp), contentPadding = PaddingValues(vertical = 6.dp)) {
+                    items(live.tufan.app.data.Genres.filters) { f -> Chip(f, f == filter) { filter = f } }
+                }
+            }
+        }
+        itemsIndexed(items.distinctBy { it.key }, key = { _, m -> m.key }) { i, it2 ->
+            PosterCard(it2, onClick = { Nav.open(ctx, it2) }, width = androidx.compose.ui.unit.Dp.Unspecified, modifier = Modifier.fillMaxWidth(), entry = i == 0)
+        }
+        if (loading) item(span = { GridItemSpan(maxLineSpan) }, key = "loading") {
+            Column {
+                Loading()
+                if (items.isEmpty()) Text("Looking for ${name.lowercase()} titles on every server…", color = Tc.muted, style = MaterialTheme.typography.bodySmall,
+                    modifier = Modifier.padding(start = 4.dp))
+            }
+        }
+        if (!loading && items.isEmpty()) item(span = { GridItemSpan(maxLineSpan) }, key = "none") {
+            Message(if (live.tufan.app.data.Store.tmdbKey.value.isBlank()) "Genres need movie information (TMDB), which is off in Settings." else "Nothing in this genre was found on the servers right now.")
+        }
     }
 }
 

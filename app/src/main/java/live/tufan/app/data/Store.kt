@@ -52,6 +52,10 @@ object Store {
         engine.value = prefs.getString("engine", "auto") ?: "auto"
         subtitleSize.value = prefs.getInt("subSize", 0)
         livePreview.value = prefs.getBoolean("livePreview", true)
+        // previews while browsing: on, except on low-memory TVs where they could make browsing stutter
+        val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
+        val lowEnd = am.isLowRamDevice || am.memoryClass < 192
+        previews.value = prefs.getBoolean("previews", !lowEnd)
         recentSearches.clear()
         prefs.getString("recentSearches", null)?.split('\n')?.filter { it.isNotBlank() }?.let { recentSearches.addAll(it) }
         tmdbKey.value = (prefs.getString("tmdb", "") ?: "").ifBlank { live.tufan.app.BuildConfig.TMDB_KEY }
@@ -344,6 +348,10 @@ object Store {
     var nightMode: Boolean
         get() = prefs.getBoolean("nightMode", false)
         set(v) { prefs.edit().putBoolean("nightMode", v).apply() }
+
+    /** Netflix-style previews while browsing (TV). */
+    val previews = androidx.compose.runtime.mutableStateOf(true)
+    fun setPreviews(on: Boolean) { previews.value = on; prefs.edit().putBoolean("previews", on).apply() }
 
     var lastChannel: String?
         get() = prefs.getString("lastch", null)

@@ -561,7 +561,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
             val nums = episodeNums()
             val (name, p) = if (nums != null) {
                 val alt = req.seriesAlts.getOrNull(index) ?: return@launch
-                flash("Loading ${serverName(alt.sourceId, alt.url)}…")
+                flash("Loading ${serverName(alt.sourceId, alt.ref)}…")
                 val ep = findEpisode(alt, nums) ?: run { flash("This episode isn't on that server"); return@launch }
                 serverName(alt.sourceId, ep.url) to ep
             } else {
@@ -1386,7 +1386,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                 ?: subResults.value.orEmpty().map { r -> Opt(r.display, false) { useOnlineSub(r) } })
             Panel.SERVERS -> "Servers" to (if (req.episodeNums != null)
                 listOf(Opt("${serverLabel.value ?: "Current server"} (playing)", true) {}) +
-                    req.seriesAlts.mapIndexed { i, a -> Opt(serverName(a.sourceId, a.url), false) { switchServer(i) } }
+                    req.seriesAlts.mapIndexed { i, a -> Opt(serverName(a.sourceId, a.ref), false) { switchServer(i) } }
             else req.servers.mapIndexed { i, sv -> Opt(sv.name, i == serverIdx) { if (i != serverIdx) switchServer(i) } })
             Panel.SPEED -> "Speed" to listOf(0.75f, 1f, 1.25f, 1.5f, 2f).map { s -> Opt(if (s == 1f) "Normal" else "${s}x", speed.value == s) { speed.value = s; e?.setSpeed(s) } }
             Panel.FIT -> "Picture" to Fit.entries.map { f -> Opt(f.label, fit.value == f) { fit.value = f; e?.setFit(f) } }

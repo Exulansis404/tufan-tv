@@ -338,6 +338,29 @@ object Catalog {
         onServers(credits).filter { Names.titleKey(it.title) != Names.titleKey(item.title) }
     }
 
+    /** A genre page: TMDB's titles in the genre that are on the servers, one TMDB page (20) at a time. */
+    private val genreCache = java.util.concurrent.ConcurrentHashMap<String, List<MediaItem>>()
+    suspend fun genrePage(g: GenreDef, kind: Kind, filter: String, page: Int): List<MediaItem> = kotlinx.coroutines.withContext(Dispatchers.Default) {
+        val ck = "${g.name}|$kind|$filter|$page"
+        genreCache[ck]?.let { return@withContext it }
+        val found = onServers(Meta.discover(g, kind, filter, page))
+        genreCache[ck] = found
+        found
+    }
+
+    /** "The Avengers Collection": every film in order, with the server copy when there is one. */
+    suspend fun collection(item: MediaItem): Pair<String, List<Pair<Meta.Credit, MediaItem?>>>? = kotlinx.coroutines.withContext(Dispatchers.Default) {
+        if (item.kind != Kind.MOVIE) return@withContext null
+        val (name, parts) = Meta.collection(item.title, item.year) ?: return@withContext null
+        val found = onServers(parts)
+        val matched = parts.map { c ->
+            c to (if (Names.titleKey(c.title) == Names.titleKey(item.title) && yearsMatch(item.year, c.year)) item
+                  else found.firstOrNull { Names.titleKey(it.title) == Names.titleKey(c.title) && yearsMatch(it.year, c.year) })
+        }
+        // worth showing only when at least one other film is on the servers
+        if (matched.count { it.second != null } < 2) null else name to matched
+    }
+
     /** Looks each title up on the servers (4 at a time) and keeps the ones found, in the same order. */
     private suspend fun onServers(credits: List<Meta.Credit>): List<MediaItem> = kotlinx.coroutines.coroutineScope {
         val gate = kotlinx.coroutines.sync.Semaphore(4)

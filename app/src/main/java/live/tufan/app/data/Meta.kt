@@ -196,7 +196,7 @@ object Meta {
     }
 
     /** A film or show an actor appears in (from TMDB). */
-    data class Credit(val title: String, val year: String?, val kind: Kind)
+    data class Credit(val title: String, val year: String?, val kind: Kind, val poster: String? = null)
 
     /**
      * If [typed] is an actor's name, their best-known films and shows (most popular first).
@@ -256,5 +256,75 @@ object Meta {
                 Credit(t, y, kind)
             }.distinctBy { Names.titleKey(it.title) }.take(16)
         }.getOrDefault(emptyList())
+    }
+
+    private fun credits(arr: org.json.JSONArray?, kind: Kind): List<Credit> {
+        if (arr == null) return emptyList()
+        val tv = kind == Kind.SERIES
+        return (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }.mapNotNull { c ->
+            val t = (if (tv) c.optString("name") else c.optString("title")).ifBlank { return@mapNotNull null }
+            val y = (if (tv) c.optString("first_air_date") else c.optString("release_date")).take(4).takeIf { it.length == 4 }
+            val p = c.optString("poster_path").takeIf { it.startsWith("/") }?.let { "https://image.tmdb.org/t/p/w342$it" }
+            Credit(t, y, kind, p)
+        }
+    }
+
+    /** One page (20) of TMDB's titles in a genre, sorted and narrowed as the genre page's filter says. */
+    suspend fun discover(g: GenreDef, kind: Kind, filter: String, page: Int): List<Credit> {
+        val key = Store.tmdbKey.value
+        val gid = (if (kind == Kind.SERIES) g.tv else g.movie) ?: return emptyList()
+        if (key.isBlank()) return emptyList()
+        val type = if (kind == Kind.SERIES) "tv" else "movie"
+        val dateField = if (type == "tv") "first_air_date" else "primary_release_date"
+        val today = java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US).format(java.util.Date())
+        val lang = when (filter) { "Bangla" -> "bn"; "Hindi" -> "hi"; "English" -> "en"; else -> g.lang }
+        val sort = when (filter) {
+            "Newest" -> "$dateField.desc&$dateField.lte=$today&vote_count.gte=5"
+            "Top rated" -> "vote_average.desc&vote_count.gte=${if (lang == null || lang == "en") 300 else 20}"
+            else -> "popularity.desc"
+        }
+        val url = "https://api.themoviedb.org/3/discover/$type?api_key=$key&with_genres=$gid&sort_by=$sort&page=$page" +
+            (lang?.let { "&with_original_language=$it" } ?: "")
+        return runCatching { credits(Http.json(url).optJSONArray("results"), kind) }.getOrDefault(emptyList())
+    }
+
+    /** The film series this movie belongs to ("The Avengers Collection"), in order of release. */
+    suspend fun collection(title: String, year: String?): Pair<String, List<Credit>>? {
+        val key = Store.tmdbKey.value
+        if (key.isBlank()) return null
+        return runCatching {
+            val clean = Names.tidyTitle(title)
+            val yp = year?.let { "&year=$it" } ?: ""
+            val found = pickTmdb(Http.json("https://api.themoviedb.org/3/search/movie?api_key=$key&query=${Urls.encode(clean)}$yp").optJSONArray("results"), clean, year) ?: return null
+            val coll = Http.json("https://api.themoviedb.org/3/movie/${found.optInt("id")}?api_key=$key").optJSONObject("belongs_to_collection") ?: return null
+            val c = Http.json("https://api.themoviedb.org/3/collection/${coll.optInt("id")}?api_key=$key")
+            val parts = credits(c.optJSONArray("parts"), Kind.MOVIE).filter { it.year != null }.sortedBy { it.year }
+            if (parts.size < 2) null else c.optString("name").ifBlank { coll.optString("name") } to parts
+        }.getOrNull()
+    }
+
+    /** When a show's next episode comes out (from TMDB), cached for a day. */
+    data class Schedule(val nextDate: String?, val nextSeason: Int?, val nextEpisode: Int?, val ended: Boolean, val lastDate: String?)
+
+    private val schedules = java.util.concurrent.ConcurrentHashMap<String, Pair<Long, Schedule?>>()
+    suspend fun schedule(title: String, year: String?): Schedule? {
+        val key = Store.tmdbKey.value
+        if (key.isBlank()) return null
+        val ck = Names.mergeKey(title, year)
+        schedules[ck]?.let { (t, s) -> if (System.currentTimeMillis() - t < 24 * 3600_000L) return s }
+        val r = runCatching {
+            val clean = Names.tidyTitle(title)
+            val yp = year?.let { "&first_air_date_year=$it" } ?: ""
+            val found = pickTmdb(Http.json("https://api.themoviedb.org/3/search/tv?api_key=$key&query=${Urls.encode(clean)}$yp").optJSONArray("results"), clean, year) ?: return@runCatching null
+            val d = Http.json("https://api.themoviedb.org/3/tv/${found.optInt("id")}?api_key=$key")
+            val next = d.optJSONObject("next_episode_to_air")
+            val status = d.optString("status")
+            Schedule(
+                next?.optString("air_date")?.takeIf { it.length == 10 }, next?.optInt("season_number"), next?.optInt("episode_number"),
+                status == "Ended" || status == "Canceled", d.optJSONObject("last_episode_to_air")?.optString("air_date"),
+            )
+        }.getOrNull()
+        schedules[ck] = System.currentTimeMillis() to r
+        return r
     }
 }

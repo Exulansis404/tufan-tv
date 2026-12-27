@@ -20,6 +20,7 @@ import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.GridItemSpan
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
 import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.foundation.lazy.items as lazyItems
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Folder
@@ -248,7 +249,7 @@ fun HistoryScreen() {
                 }
             }
         }
-        items(log.toList(), key = { it.item.key }) { w ->
+        lazyItems(log.toList(), key = { it.item.key }) { w ->
             live.tufan.app.ui.components.FocusCard(
                 { Nav.open(ctx, w.item) }, Modifier.fillMaxWidth(), shape = RoundedCornerShape(14.dp), focusKey = "h/" + w.item.key,
                 onLongClick = {

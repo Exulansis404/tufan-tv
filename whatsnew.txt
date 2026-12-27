@@ -1,8 +1,8 @@
 Tufan 1.1 · Happy New Year!
-• Your Continue watching now shows on the Google TV home screen
-• Servers are called by their real names (Circle FTP, SAM FTP…)
-• Play picks the best version your TV can show, and hides ones it can't play
-• Smoother motion: the TV switches to each movie's frame rate
-• Night mode in the player: softer loud scenes, clear speech
-• Settings › Servers shows how fast each server is right now
-• Library › Watch history: everything you've watched, with dates
+• Previews: rest on a title and it starts playing silently behind
+• Browse by genre: Action, Comedy, Thriller, Bangla drama and more
+• Collections: every film of a series in order, on the title page
+• Your shows: when the next episode of your series comes out
+• Continue watching now shows on the Google TV home screen
+• Servers are called by their real names, and Play picks the best version your TV can show
+• Smoother motion (frame rate matching), Night mode, Watch history, and a Tufan screensaver

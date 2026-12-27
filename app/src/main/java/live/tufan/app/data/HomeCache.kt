@@ -35,6 +35,9 @@ object HomeCache {
 
     fun get(key: String): List<MediaItem> = rows[key].orEmpty()
 
+    /** Every title from the saved rows (for the screensaver). */
+    fun allItems(): List<MediaItem> = rows.values.flatten().distinctBy { it.key }
+
     fun put(key: String, items: List<MediaItem>) {
         val list = items.take(30)
         if (list.isEmpty()) return

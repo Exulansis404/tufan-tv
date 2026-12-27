@@ -338,6 +338,7 @@ private fun Content(tab: Tab, holder: androidx.compose.runtime.saveable.Saveable
                     is Dest.Folder -> FolderScreen(top.url, top.title)
                     is Dest.ShelfDest -> FolderScreen(null, top.shelf.title, shelf = top.shelf)
                     is Dest.History -> live.tufan.app.ui.screens.HistoryScreen()
+                    is Dest.Genre -> live.tufan.app.ui.screens.GenreScreen(top.name, top.series)
                 }
             }
             return@CompositionLocalProvider

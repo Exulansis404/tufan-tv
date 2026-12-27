@@ -38,6 +38,8 @@ import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import live.tufan.app.ui.components.TvRow
 import androidx.compose.ui.unit.sp
+import androidx.compose.ui.draw.alpha
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -119,6 +121,14 @@ fun DetailScreen(rawItem: MediaItem) {
     var active by remember(item.key) { mutableStateOf(item) }
     // More like this: looked up after the page has loaded, so it never slows the page down
     var more by remember(item.key) { mutableStateOf<List<MediaItem>>(emptyList()) }
+    // the film series this movie belongs to, in order (with the server copies that exist)
+    var coll by remember(item.key) { mutableStateOf<Pair<String, List<Pair<live.tufan.app.data.Meta.Credit, MediaItem?>>>?>(null) }
+    LaunchedEffect(item.key, detail != null) {
+        if (detail != null && coll == null && item.kind == Kind.MOVIE) {
+            kotlinx.coroutines.delay(300)
+            coll = runCatching { Catalog.collection(item) }.getOrNull()
+        }
+    }
     LaunchedEffect(item.key, detail != null) {
         if (detail != null && more.isEmpty()) {
             kotlinx.coroutines.delay(600)
@@ -233,7 +243,7 @@ fun DetailScreen(rawItem: MediaItem) {
             add(VersionOption(lbl, serverName(p.sourceId ?: item.sourceId, p.url), p, null))
         }
         if (!isSeries) alts.forEach { a ->
-            add(VersionOption(listOfNotNull(a.quality, a.subtitle).joinToString(" · ").ifBlank { "Play" }, serverName(a.sourceId, a.url), null, a))
+            add(VersionOption(listOfNotNull(a.quality, a.subtitle).joinToString(" · ").ifBlank { "Play" }, serverName(a.sourceId, a.ref), null, a))
         }
     }
     // versions this TV can't decode are hidden (unless there's nothing else: then VLC tries in software)
@@ -325,6 +335,13 @@ fun DetailScreen(rawItem: MediaItem) {
         // backdrop
         Box(Modifier.fillMaxWidth().height(if (tv) 420.dp else 280.dp)) {
             Poster(shown, Modifier.fillMaxSize(), wantBackdrop = true)
+            // the movie plays silently behind the title after a moment (the version Play would start)
+            if (tv) live.tufan.app.ui.components.BrowsePreview(
+                item, Modifier.fillMaxSize(),
+                playable = versionOptions.firstOrNull { it.playable != null && live.tufan.app.util.DeviceCaps.canPlay(it.label) }?.playable
+                    ?: d?.seasons?.firstOrNull()?.episodes?.firstOrNull()?.playable,
+                waitMs = 2500,
+            )
             Box(Modifier.fillMaxSize().background(Brush.verticalGradient(listOf(Tc.bg.copy(alpha = 0.25f), Tc.bg.copy(alpha = 0.75f), Tc.bg))))
             if (tv) Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(listOf(Tc.bg, Tc.bg.copy(alpha = 0.6f), Color.Transparent))))
         }
@@ -419,7 +436,7 @@ fun DetailScreen(rawItem: MediaItem) {
                         horizontalArrangement = Arrangement.spacedBy(8.dp),
                     ) {
                         items(seriesSources.distinctBy { it.key }, key = { it.key }) { src ->
-                            Chip(listOfNotNull(serverName(src.sourceId, src.url), src.quality, src.subtitle).joinToString(" · "), src.key == active.key) {
+                            Chip(listOfNotNull(serverName(src.sourceId, src.ref), src.quality, src.subtitle).joinToString(" · "), src.key == active.key) {
                                 active = src
                                 Store.updateTitlePrefs(item) { it.copy(source = src.sourceId) }
                             }
@@ -427,7 +444,7 @@ fun DetailScreen(rawItem: MediaItem) {
                     }
                 }
                 if (switching) item(key = "switching") {
-                    Text("Loading episodes from ${serverName(active.sourceId, active.url)}…", color = Tc.muted, style = MaterialTheme.typography.bodySmall,
+                    Text("Loading episodes from ${serverName(active.sourceId, active.ref)}…", color = Tc.muted, style = MaterialTheme.typography.bodySmall,
                         modifier = Modifier.padding(start = screenPad(), top = 4.dp))
                 }
             }
@@ -465,6 +482,38 @@ fun DetailScreen(rawItem: MediaItem) {
             }
             if (d != null && d.seasons.isEmpty() && d.versions.isEmpty() && alts.isEmpty() && error == null) {
                 item(key = "none") { Message("No playable stream was found for this title on its server.") }
+            }
+            // The collection, in order: dimmed tiles are the films that aren't on the servers
+            coll?.let { (name, parts) ->
+                item(key = "collection") {
+                    val missing = parts.count { it.second == null }
+                    Column(Modifier.padding(top = 12.dp)) {
+                        live.tufan.app.ui.components.SectionTitle(name, note = "In order · ${parts.size} films" + if (missing > 0) " · dimmed ones aren't on your servers" else "")
+                        live.tufan.app.ui.components.TvRow(
+                            firstKey = "collection", id = "collection",
+                            contentPadding = PaddingValues(horizontal = screenPad(), vertical = if (tv) 14.dp else 8.dp),
+                            spacing = if (tv) 18.dp else 12.dp,
+                        ) {
+                            itemsIndexed(parts, key = { i, p -> "c$i/" + p.first.title }) { i, (credit, found) ->
+                                Box {
+                                    if (found != null) live.tufan.app.ui.components.PosterCard(found, onClick = { if (found.key != item.key) Nav.open(ctx, found) }, focusKey = "c/" + found.key)
+                                    else {
+                                        val stand = MediaItem("tmdb", credit.title + "|" + credit.year, credit.title, Kind.MOVIE, poster = credit.poster, year = credit.year)
+                                        Box(Modifier.alpha(0.38f)) {
+                                            live.tufan.app.ui.components.PosterCard(stand, onClick = {
+                                                Toast.makeText(ctx, "${credit.title} isn't on your servers yet", Toast.LENGTH_SHORT).show()
+                                            }, focusKey = "c/missing/$i")
+                                        }
+                                    }
+                                    Box(
+                                        Modifier.padding(8.dp).size(26.dp).background(Color.Black.copy(alpha = 0.75f), RoundedCornerShape(50)),
+                                        contentAlignment = Alignment.Center,
+                                    ) { Text("${i + 1}", color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.ExtraBold) }
+                                }
+                            }
+                        }
+                    }
+                }
             }
             // More like this: arrives last, at the bottom, so nothing above it moves
             if (more.isNotEmpty()) item(key = "more") {

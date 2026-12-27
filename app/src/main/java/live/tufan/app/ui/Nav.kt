@@ -26,6 +26,7 @@ sealed interface Dest {
     data class Folder(val url: String, val title: String) : Dest
     data class ShelfDest(val shelf: Shelf) : Dest
     data object History : Dest
+    data class Genre(val name: String, val series: Boolean) : Dest
 }
 
 /** A small pop-up list of actions (long-press / Menu key). */

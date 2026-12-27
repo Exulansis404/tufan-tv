@@ -269,7 +269,8 @@ fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifi
     Column(modifier.width(width)) {
         FocusCard(onClick, Modifier.tvEntry(entry).fillMaxWidth().aspectRatio(2f / 3f), onFocus = { f ->
             onFocus?.invoke(f)
-            if (f && onHome) HomeBackdrop.request(item)
+            if (f && onHome) { HomeBackdrop.request(item); HomeBackdrop.focused.value = item }
+            if (!f && HomeBackdrop.focused.value?.key == item.key) HomeBackdrop.focused.value = null
         }, focusKey = focusKey, onLongClick = {
             // hold OK on any poster: add it to My List, or take it off
             if (Store.isFavorite(item)) Nav.showMenu(item.title, "Remove from My List" to {
@@ -593,5 +594,7 @@ fun Message(text: String, modifier: Modifier = Modifier) {
 /** The big picture behind Home on TV: the featured title, or the title you've stopped on. */
 object HomeBackdrop {
     val requested = androidx.compose.runtime.mutableStateOf<MediaItem?>(null)
+    /** The poster the highlight is on right now (previews play only for this, never for the rotating banner). */
+    val focused = androidx.compose.runtime.mutableStateOf<MediaItem?>(null)
     fun request(item: MediaItem) { requested.value = item }
 }
