@@ -90,6 +90,11 @@ import live.tufan.app.ui.theme.Tc
 import live.tufan.app.ui.theme.TufanTheme
 
 class MainActivity : ComponentActivity() {
+    override fun onDestroy() {
+        live.tufan.app.ui.components.PreviewPlayer.release()
+        super.onDestroy()
+    }
+
     override fun onNewIntent(intent: android.content.Intent) {
         super.onNewIntent(intent)
         setIntent(intent)

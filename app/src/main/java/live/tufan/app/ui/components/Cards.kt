@@ -268,6 +268,8 @@ fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifi
     val screen = LocalScreenKey.current
     val onHome = screen == "Home"
     val fm = androidx.compose.ui.platform.LocalFocusManager.current
+    val row = LocalPreviewRow.current
+    val tvNow = LocalIsTv.current
     // where this poster is on screen, for the Netflix-style preview card
     var bounds by remember { mutableStateOf<androidx.compose.ui.geometry.Rect?>(null) }
     Column(modifier.width(width)) {
@@ -279,6 +281,11 @@ fun PosterCard(item: MediaItem, onClick: () -> Unit, modifier: Modifier = Modifi
             onFocus?.invoke(f)
             if (f && onHome) HomeBackdrop.request(item)
             if (f) bounds?.let { CardPreview.focus(item, it) } else CardPreview.blur(item)
+            // look up the video files for this poster and the ones either side, ready for their previews
+            if (f && tvNow) {
+                val i = row?.indexOfFirst { it.key == item.key } ?: -1
+                PreviewStreams.prefetchSoon(listOfNotNull(item, row?.getOrNull(i + 1), row?.getOrNull(i - 1)))
+            }
         }, focusKey = focusKey, onLongClick = {
             // hold OK on any poster: add it to My List, or take it off
             if (Store.isFavorite(item)) Nav.showMenu(item.title, "Remove from My List" to {
@@ -499,7 +506,11 @@ fun ItemRow(title: String, items: List<MediaItem>, onItem: (MediaItem) -> Unit, 
             spacing = if (tv) 18.dp else 12.dp,
             id = id,
         ) {
-            itemsIndexed(items.distinctBy { it.key }, key = { _, m -> m.key }) { i, m -> PosterCard(m, onClick = { onItem(m) }, focusKey = title + "/" + m.key, entry = entry && i == 0) }
+            itemsIndexed(items.distinctBy { it.key }, key = { _, m -> m.key }) { i, m ->
+                androidx.compose.runtime.CompositionLocalProvider(LocalPreviewRow provides items) {
+                    PosterCard(m, onClick = { onItem(m) }, focusKey = title + "/" + m.key, entry = entry && i == 0)
+                }
+            }
             if (tv && onMore != null) item(key = "__more") { EndTile("See all", Icons.AutoMirrored.Filled.ArrowForward, onMore, poster = true, focusKey = "$title/__more") }
         }
     }

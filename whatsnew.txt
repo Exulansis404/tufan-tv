@@ -1,5 +1,5 @@
 What's new
-• The player shows how the server is doing next to its name: speed, and smooth, slow or lagging
-• Servers panel: every server with its speed right now. When playback lags, one press switches to a faster server
-• Title pages: each version shows its server's speed. Cinema recordings (HDTC, HDCAM…) are marked and come last
-• Previews play with sound (fading in gently) and keep playing while you stay on the card
+• Previews start much faster: the card opens at once with the title's picture, and the video follows as soon as it's ready
+• Going back to a preview you just watched starts straight away
+• The player shows each server's speed, and offers a faster one when playback lags
+• Cinema recordings (HDTC, HDCAM…) are marked and come last
