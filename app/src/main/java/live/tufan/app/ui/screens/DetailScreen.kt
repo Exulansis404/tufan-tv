@@ -416,9 +416,19 @@ fun DetailScreen(rawItem: MediaItem) {
                     LazyRow(contentPadding = PaddingValues(horizontal = screenPad()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(versionOptions) { v ->
                             val fast = v.playable?.url != null && v.playable.url == fastestUrl && speeds.size > 1
-                            VersionCard(v.copy(sub = v.sub + if (fast) " · ⚡ fastest" else "")) { playVersion(v, versionOptions) }
+                            val url = v.playable?.url
+                            val st = live.tufan.app.util.ServerStatus.forServer(
+                                v.sub, v.label, answerMs = url?.let { speeds[it] },
+                                dead = url?.let { live.tufan.app.data.ServerHealth.isDead(it) } ?: false,
+                            )
+                            val cinema = live.tufan.app.util.ServerStatus.isCinema(v.label + " " + (url ?: v.alt?.ref ?: ""))
+                            VersionCard(v, st.copy(word = if (fast && st.level != live.tufan.app.util.ServerStatus.Level.SLOW) "Fastest" else st.word), cinema) { playVersion(v, versionOptions) }
                         }
                     }
+                }
+                if (versionOptions.size > 1) item(key = "vnote") {
+                    Text("Speeds are measured right now. Cinema recordings come last, whatever their label says.",
+                        color = Tc.faint, style = MaterialTheme.typography.bodySmall, modifier = Modifier.padding(start = screenPad(), top = 8.dp))
                 }
                 if (altsLoading) item(key = "checking") {
                     Text("Checking other servers…", color = Tc.muted, style = MaterialTheme.typography.bodySmall,
@@ -550,11 +560,11 @@ private fun Buttons(ready: Boolean, series: Boolean, fav: Boolean, onPlay: () ->
 }
 
 @Composable
-private fun VersionCard(v: VersionOption, onClick: () -> Unit) {
+private fun VersionCard(v: VersionOption, status: live.tufan.app.util.ServerStatus.Status, cinema: Boolean, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Column(
-        Modifier.width(190.dp).clip(RoundedCornerShape(10.dp))
+        Modifier.width(if (cinema) 250.dp else 210.dp).clip(RoundedCornerShape(10.dp))
             .background(if (focused) Color.White else Tc.surface2)
             .clickable(interactionSource = interaction, indication = null, onClick = onClick)
             .padding(14.dp)
@@ -562,10 +572,23 @@ private fun VersionCard(v: VersionOption, onClick: () -> Unit) {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Icon(Icons.Filled.PlayArrow, null, tint = if (focused) Color.Black else Tc.accent, modifier = Modifier.size(20.dp))
             Spacer(Modifier.width(6.dp))
-            Text(v.label, color = if (focused) Color.Black else Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+            Text(v.label, color = if (focused) Color.Black else Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis,
+                modifier = Modifier.weight(1f, fill = false))
+            if (cinema) {
+                Spacer(Modifier.width(6.dp))
+                Text("CINEMA RECORDING", color = Color(0xFF1A1200), fontSize = 9.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                    modifier = Modifier.background(live.tufan.app.util.ServerStatus.Amber, RoundedCornerShape(4.dp)).padding(horizontal = 5.dp, vertical = 1.dp))
+            }
         }
         Spacer(Modifier.height(4.dp))
-        Text(v.sub, color = if (focused) Color.DarkGray else Tc.muted, style = MaterialTheme.typography.bodySmall)
+        Text(v.sub, color = if (focused) Color.DarkGray else Tc.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
+        Spacer(Modifier.height(4.dp))
+        // how this server is doing: speed and Smooth / Slow / Not answering, with a coloured dot
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(Modifier.size(8.dp).background(status.color, RoundedCornerShape(50)))
+            Spacer(Modifier.width(6.dp))
+            Text(status.line, color = if (focused) Color.Black else status.color, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
     }
 }
 

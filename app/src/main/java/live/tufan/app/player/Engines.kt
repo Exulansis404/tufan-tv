@@ -66,6 +66,8 @@ interface PlayerEngine {
     fun setNight(on: Boolean): Boolean = false
     /** The video's frames per second, once known (0 if not). */
     val frameRate: Float get() = 0f
+    /** The picture's real height in pixels, once known (what the file really is, not what its name says). */
+    val videoHeight: Int get() = 0
     fun release()
 }
 
@@ -167,6 +169,7 @@ class ExoEngine(private val ctx: Context, boostAtStart: Boolean = false, private
     override fun setBoost(on: Boolean) { boost.enabled = on }
     override fun setNight(on: Boolean): Boolean { boost.night = on; return true }
     override val frameRate: Float get() = player.videoFormat?.frameRate?.takeIf { it > 0f } ?: 0f
+    override val videoHeight: Int get() = player.videoFormat?.height?.takeIf { it > 0 } ?: 0
 
     /** True when the sound is Dolby/DTS that may be going straight to a soundbar (the boost can't reach it). */
     fun mayPassThrough(): Boolean {

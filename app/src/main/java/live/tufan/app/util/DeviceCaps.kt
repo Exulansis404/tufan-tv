@@ -58,6 +58,7 @@ object DeviceCaps {
      */
     fun qualityScore(label: String?): Int {
         val l = label ?: return 2
+        if (ServerStatus.isCinema(l)) return -1 // a cinema recording, whatever its resolution says
         return when {
             is4k(l) -> if (uhdScreen) 5 else 1
             Regex("""1080""").containsMatchIn(l) -> 4

@@ -168,6 +168,12 @@ class PlayerActivity : ComponentActivity(), EngineListener {
     private val live = mutableStateOf(false)
     private val fit = mutableStateOf(Fit.FIT)
     /** Audio boost (louder, clearer dialogue), remembered per title; on Live TV it lasts for this session. */
+    /** How the playing server is doing right now (speed, smooth / slow / lagging). */
+    private val liveStatus = mutableStateOf<live.tufan.app.util.ServerStatus.Status?>(null)
+    private val stallTimes = ArrayDeque<Long>()
+    private var wasBuffering = false
+    /** How quickly the other servers answer (ms, -1 = no answer), measured when the Servers panel opens. */
+    private val answerMs = androidx.compose.runtime.mutableStateMapOf<String, Long>()
     private val boost = mutableStateOf(false)
     private val night = mutableStateOf(Store.nightMode)
     /** Which sound switch is highlighted, for the hint in the middle of the control row. */
@@ -671,6 +677,46 @@ class PlayerActivity : ComponentActivity(), EngineListener {
 
     // ------------------------------------------------------------ helpers
 
+    private fun currentLabel(): String? =
+        if (req.episodeNums != null) null else req.servers.getOrNull(serverIdx)?.name ?: current?.label
+
+    private fun updateLiveStatus(e: PlayerEngine) {
+        val now = System.currentTimeMillis()
+        val buf = e.isBuffering
+        if (buf && !wasBuffering && startedOk) stallTimes.addLast(now)
+        wasBuffering = buf
+        while (stallTimes.isNotEmpty() && now - stallTimes.first() > 120_000) stallTimes.removeFirst()
+        val bps = (e as? ExoEngine)?.speedBps() ?: 0L
+        liveStatus.value = if (!startedOk && !buf) null
+            else live.tufan.app.util.ServerStatus.live(bps, buf && startedOk, stallTimes.size, currentLabel(), e.videoHeight)
+    }
+
+    /** Measure how quickly each other server answers (for the Servers panel). */
+    private fun pingServers() {
+        val urls = if (req.episodeNums != null) req.seriesAlts.map { it.ref } else req.servers.map { it.playable?.url ?: it.alt?.ref ?: "" }
+        urls.filter { it.startsWith("http") && it !in answerMs }.forEach { u ->
+            lifecycleScope.launch(kotlinx.coroutines.Dispatchers.IO) {
+                val t0 = System.nanoTime()
+                val ok = kotlinx.coroutines.withTimeoutOrNull(5000) { live.tufan.app.net.Http.reachable(u) } ?: false
+                val ms = (System.nanoTime() - t0) / 1_000_000
+                kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.Main) { answerMs[u] = if (ok) ms else -1L }
+            }
+        }
+    }
+
+    /** The best other server to offer when this one lags: the fastest one seen recently, else the next working one. */
+    private fun betterServer(): Pair<Int, String>? {
+        val names: List<Pair<String, String>> = if (req.episodeNums != null) req.seriesAlts.map { serverName(it.sourceId, it.ref) to it.ref }
+            else req.servers.map { it.name.substringBefore(" ·") to (it.playable?.url ?: it.alt?.ref ?: "") }
+        val cur = serverLabel.value?.substringBefore(" ·")
+        val curSpeed = live.tufan.app.util.ServerStatus.mbs((engine as? ExoEngine)?.speedBps() ?: 0L)
+        val options = names.mapIndexedNotNull { i, (n, u) ->
+            if (n == cur || (req.episodeNums == null && i == serverIdx) || ServerHealth.isDead(u) || answerMs[u] == -1L) null else Triple(i, n, live.tufan.app.util.ServerStatus.known(n))
+        }
+        val best = options.filter { it.third != null && it.third!! > curSpeed * 1.5 }.maxByOrNull { it.third!! } ?: options.firstOrNull() ?: return null
+        return best.first to (best.second + (best.third?.let { " · " + live.tufan.app.util.ServerStatus.speedText(it) } ?: ""))
+    }
+
     private fun startTicker() {
         lifecycleScope.launch {
             var n = 0
@@ -682,6 +728,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                 dur.value = e.duration
                 playing.value = e.isPlaying
                 buffering.value = e.isBuffering && error.value == null
+                if (n % 2 == 0) updateLiveStatus(e)
                 if (++n % 20 == 0) saveProgress()
             }
         }
@@ -987,12 +1034,35 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                     val bps = (engine as? ExoEngine)?.speedBps() ?: 0L
                     if (secs >= 2 && bps > 0 && startedOk) {
                         val mbs = bps / 8.0 / 1_000_000
-                        Text(
-                            "Loading from ${serverLabel.value ?: "the server"} · " + String.format(java.util.Locale.US, "%.1f MB/s", mbs) +
-                                if (mbs < 1.0) "\nThe server is slow right now" else "",
-                            color = Color.White, style = MaterialTheme.typography.bodySmall, textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                            modifier = Modifier.padding(top = 12.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(10.dp)).padding(horizontal = 12.dp, vertical = 6.dp),
-                        )
+                        val slow = mbs < live.tufan.app.util.ServerStatus.needMBs(currentLabel(), engine?.videoHeight ?: 0)
+                        val better = if (secs >= 4 && slow) remember(secs >= 4) { betterServer() } else null
+                        Row(
+                            Modifier.padding(top = 14.dp).background(Color.Black.copy(alpha = 0.8f), RoundedCornerShape(50)).padding(start = 18.dp, end = if (better != null) 8.dp else 18.dp, top = 8.dp, bottom = 8.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                        ) {
+                            val c = if (slow) live.tufan.app.util.ServerStatus.Amber else live.tufan.app.util.ServerStatus.Green
+                            Box(Modifier.size(8.dp).background(c, RoundedCornerShape(50)))
+                            Spacer(Modifier.width(10.dp))
+                            Text(
+                                (serverLabel.value?.substringBefore(" ·") ?: "The server") + (if (slow) " is slow right now" else " is loading") + " (" + String.format(java.util.Locale.US, "%.1f MB/s", mbs) + ")",
+                                color = Color.White, style = MaterialTheme.typography.bodyMedium,
+                            )
+                            if (better != null) {
+                                Spacer(Modifier.width(14.dp))
+                                val fr = remember { FocusRequester() }
+                                val inter = remember { MutableInteractionSource() }
+                                val f by inter.collectIsFocusedAsState()
+                                LaunchedEffect(Unit) { delay(150); runCatching { fr.requestFocus() } }
+                                Text(
+                                    "Switch to ${better.second}",
+                                    color = Color(0xFF0B0B10), style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.Bold,
+                                    modifier = Modifier.focusRequester(fr).clip(RoundedCornerShape(50))
+                                        .background(if (f) Color.White else Color.White.copy(alpha = 0.85f))
+                                        .clickable(interactionSource = inter, indication = null) { switchServer(better.first) }
+                                        .padding(horizontal = 16.dp, vertical = 8.dp),
+                                )
+                            }
+                        }
                     }
                 }
             }
@@ -1050,6 +1120,13 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                 Spacer(Modifier.width(14.dp))
                 Text(listOfNotNull(serverLabel.value.takeIf { req.channels == null }, engineName.value).joinToString(" · "),
                     color = Tc.faint, style = MaterialTheme.typography.labelSmall)
+                // how the server is doing right now: dot + speed + smooth / slow / lagging
+                liveStatus.value?.let { st ->
+                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.size(8.dp).background(st.color, RoundedCornerShape(50)))
+                    Spacer(Modifier.width(6.dp))
+                    Text(st.line, color = st.color, style = MaterialTheme.typography.labelSmall, fontWeight = FontWeight.Bold)
+                }
                 Spacer(Modifier.width(22.dp))
                 Clock()
             }
@@ -1361,7 +1438,7 @@ class PlayerActivity : ComponentActivity(), EngineListener {
 
     @Composable
     private fun SidePanel(p: Panel, modifier: Modifier) {
-        data class Opt(val label: String, val selected: Boolean, val keepOpen: Boolean = false, val action: () -> Unit)
+        data class Opt(val label: String, val selected: Boolean, val keepOpen: Boolean = false, val sub: String? = null, val dot: Color? = null, val action: () -> Unit)
         val e = engine
         val (heading, opts) = when (p) {
             Panel.AUDIO -> "Audio" to (e?.audioTracks().orEmpty().map { t -> Opt(t.label, t.selected) {
@@ -1384,10 +1461,23 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                 ) else emptyList()))
             Panel.SUBSEARCH -> "Online subtitles" to (subStatus.value?.let { st -> listOf(Opt(st, false, keepOpen = true) {}) }
                 ?: subResults.value.orEmpty().map { r -> Opt(r.display, false) { useOnlineSub(r) } })
-            Panel.SERVERS -> "Servers" to (if (req.episodeNums != null)
-                listOf(Opt("${serverLabel.value ?: "Current server"} (playing)", true) {}) +
-                    req.seriesAlts.mapIndexed { i, a -> Opt(serverName(a.sourceId, a.ref), false) { switchServer(i) } }
-            else req.servers.mapIndexed { i, sv -> Opt(sv.name, i == serverIdx) { if (i != serverIdx) switchServer(i) } })
+            Panel.SERVERS -> {
+                LaunchedEffect(Unit) { pingServers() }
+                val ls = liveStatus.value
+                fun other(name: String, label: String?, url: String?): Pair<String, Color> {
+                    val st = live.tufan.app.util.ServerStatus.forServer(name, label, url?.let { answerMs[it] }, url?.let { ServerHealth.isDead(it) } ?: false)
+                    val cam = if (live.tufan.app.util.ServerStatus.isCinema((label ?: "") + " " + (url ?: ""))) " · cinema recording" else ""
+                    return (st.line + cam) to st.color
+                }
+                "Servers" to (if (req.episodeNums != null)
+                    listOf(Opt("${serverLabel.value ?: "Current server"} · playing", true, sub = ls?.line, dot = ls?.color) {}) +
+                        req.seriesAlts.mapIndexed { i, a -> val (s, c) = other(serverName(a.sourceId, a.ref), null, a.ref); Opt(serverName(a.sourceId, a.ref), false, sub = s, dot = c) { switchServer(i) } }
+                else req.servers.mapIndexed { i, sv ->
+                    val u = sv.playable?.url ?: sv.alt?.ref
+                    if (i == serverIdx) Opt(sv.name + " · playing", true, sub = ls?.line, dot = ls?.color) {}
+                    else { val (s, c) = other(sv.name.substringBefore(" ·"), sv.name, u); Opt(sv.name, false, sub = s, dot = c) { switchServer(i) } }
+                })
+            }
             Panel.SPEED -> "Speed" to listOf(0.75f, 1f, 1.25f, 1.5f, 2f).map { s -> Opt(if (s == 1f) "Normal" else "${s}x", speed.value == s) { speed.value = s; e?.setSpeed(s) } }
             Panel.FIT -> "Picture" to Fit.entries.map { f -> Opt(f.label, fit.value == f) { fit.value = f; e?.setFit(f) } }
             Panel.CHANNELS -> "Channels" to (req.channels.orEmpty().mapIndexed { i, c -> Opt(c.name, i == channelIndex.value) { playChannel(i) } })
@@ -1432,9 +1522,12 @@ class PlayerActivity : ComponentActivity(), EngineListener {
                             .padding(horizontal = 14.dp, vertical = 12.dp),
                         verticalAlignment = Alignment.CenterVertically,
                     ) {
-                        Box(Modifier.size(8.dp).background(if (o.selected) Tc.accent else Color.Transparent, RoundedCornerShape(50)))
+                        Box(Modifier.size(8.dp).background(o.dot ?: if (o.selected) Tc.accent else Color.Transparent, RoundedCornerShape(50)))
                         Spacer(Modifier.width(12.dp))
-                        Text(o.label, color = if (focused) Color.Black else Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                        Column {
+                            Text(o.label, color = if (focused) Color.Black else Color.White, style = MaterialTheme.typography.titleSmall, maxLines = 1, overflow = TextOverflow.Ellipsis)
+                            o.sub?.let { Text(it, color = if (focused) Color.DarkGray else (o.dot ?: Tc.muted), style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1) }
+                        }
                     }
                 }
             }

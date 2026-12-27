@@ -1,4 +1,5 @@
 What's new
-• Previews now play with sound, fading in gently. Turn the sound off in Settings if you prefer quiet browsing
-• A preview keeps playing for as long as you stay on the card
-• Previews, Netflix style: rest on a poster for 2 seconds and it grows into a video card
+• The player shows how the server is doing next to its name: speed, and smooth, slow or lagging
+• Servers panel: every server with its speed right now. When playback lags, one press switches to a faster server
+• Title pages: each version shows its server's speed. Cinema recordings (HDTC, HDCAM…) are marked and come last
+• Previews play with sound (fading in gently) and keep playing while you stay on the card
