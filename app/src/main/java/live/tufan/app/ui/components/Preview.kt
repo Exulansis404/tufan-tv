@@ -197,8 +197,10 @@ object PreviewPlayer {
  */
 @OptIn(UnstableApi::class)
 @Composable
-private fun PreviewVideo(item: MediaItem, playable: Playable?, waitMs: Long, modifier: Modifier, onShown: (Boolean) -> Unit) {
+private fun PreviewVideo(item: MediaItem, playable: Playable?, waitMs: Long, modifier: Modifier, want: String? = null, onLangs: ((List<String>) -> Unit)? = null, onShown: (Boolean) -> Unit) {
     val ctx = LocalContext.current
+    val wantNow by androidx.compose.runtime.rememberUpdatedState(want)
+    val langsTo by androidx.compose.runtime.rememberUpdatedState(onLangs)
     var active by remember { mutableStateOf(true) }
     var aspect by remember(item.key) { mutableStateOf(16f / 9f) }
     var view by remember { mutableStateOf<TextureView?>(null) }
@@ -236,7 +238,8 @@ private fun PreviewVideo(item: MediaItem, playable: Playable?, waitMs: Long, mod
         val p = PreviewPlayer.get(ctx) ?: return@LaunchedEffect
         runCatching { p.setVideoTextureView(tv) }
         var failed = false
-        val start = if (item.kind == Kind.SERIES) 60_000L else 180_000L
+        // a few minutes in, past the opening titles (often dark or just names)
+        val start = if (item.kind == Kind.SERIES) 90_000L else 420_000L
         val l = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) { failed = true }
             override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) {
@@ -250,11 +253,27 @@ private fun PreviewVideo(item: MediaItem, playable: Playable?, waitMs: Long, mod
         p.addListener(l)
         try {
             p.volume = 0f
+            // no language chosen for the last preview carries over
+            runCatching { p.trackSelectionParameters = p.trackSelectionParameters.buildUpon().clearOverridesOfType(C.TRACK_TYPE_AUDIO).build() }
+            langsTo?.invoke(live.tufan.app.util.AudioInfo.known(s, s.label))
             p.setMediaItem(ExoItem.fromUri(Urls.safe(s.url)), start)
             p.prepare()
             p.playWhenReady = true
             val ok = withTimeoutOrNull(10_000) { while (!(p.isPlaying && p.playbackState == Player.STATE_READY) && !failed) delay(100); !failed } ?: false
             if (!ok) { PreviewPlayer.stop(); return@LaunchedEffect }
+            // the file's real audio languages; and the preview speaks the film's own language (English for international films)
+            runCatching {
+                val groups = p.currentTracks.groups.filter { it.type == C.TRACK_TYPE_AUDIO }
+                val names = live.tufan.app.util.AudioInfo.fromFormats(groups.flatMap { g -> (0 until g.length).map { g.getTrackFormat(it) } })
+                if (names.isNotEmpty()) { live.tufan.app.util.AudioInfo.remember(s.url, names); langsTo?.invoke(names) }
+                val w = wantNow
+                if (w != null && groups.size > 1) {
+                    val wn = live.tufan.app.util.AudioLang.name(w)
+                    val g = groups.firstOrNull { g -> live.tufan.app.util.AudioInfo.nameOf(g.getTrackFormat(0)) == wn }
+                    if (g != null && !g.isSelected) p.trackSelectionParameters = p.trackSelectionParameters.buildUpon()
+                        .setOverrideForType(androidx.media3.common.TrackSelectionOverride(g.mediaTrackGroup, 0)).build()
+                }
+            }
             onShown(true)
             // sound fades in gently once the picture is up (a little quieter than normal playback)
             if (Store.previewSound.value) {
@@ -294,6 +313,12 @@ fun CardPreviewOverlay() {
     LaunchedEffect(item.key) { delay(700); open = true }
     val grow by animateFloatAsState(if (open) 1f else 0f, tween(200), label = "grow")
     val video by animateFloatAsState(if (playing) 1f else 0f, tween(450), label = "video")
+    var langs by remember(item.key) { mutableStateOf<List<String>>(emptyList()) }
+    var want by remember(item.key) { mutableStateOf(live.tufan.app.util.AudioLang.want(item, null)) }
+    LaunchedEffect(item.key) {
+        val l = runCatching { live.tufan.app.data.Meta.lookup(item.title, item.year, item.kind, full = true)?.lang }.getOrNull()
+        want = live.tufan.app.util.AudioLang.want(item, l)
+    }
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val screenW = constraints.maxWidth.toFloat(); val screenH = constraints.maxHeight.toFloat()
         with(density) {
@@ -326,7 +351,7 @@ fun CardPreviewOverlay() {
                     // the title's picture straight away; it fades out as the video (on black) fades in
                     Poster(item, Modifier.fillMaxSize().graphicsLayer { alpha = 1f - video }, wantBackdrop = true)
                     // loading starts after a third of a second (not while scrolling fast), the card shows at 0.7 s
-                    PreviewVideo(item, null, 350, Modifier.fillMaxSize().graphicsLayer { alpha = video }) { playing = it }
+                    PreviewVideo(item, null, 350, Modifier.fillMaxSize().graphicsLayer { alpha = video }, want = want, onLangs = { langs = it }) { playing = it }
                 }
                 Column(Modifier.fillMaxSize().background(Color(0xFF141419)).padding(horizontal = 16.dp, vertical = 10.dp)) {
                     Text(item.title, color = Color.White, fontSize = 18.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1, overflow = TextOverflow.Ellipsis)
@@ -334,7 +359,11 @@ fun CardPreviewOverlay() {
                         listOfNotNull(item.year, if (item.kind == Kind.SERIES) "Series" else "Movie", item.quality).joinToString(" · "),
                         color = Color(0xFFA3A3B0), fontSize = 13.sp, maxLines = 1,
                     )
-                    Text("OK to open · any arrow to keep browsing", color = Color(0xFF8A8A98), fontSize = 12.sp, maxLines = 1)
+                    // the audio languages (the one in bold plays first); until they're known, the hint
+                    Box(Modifier.padding(top = 3.dp)) {
+                        if (langs.isNotEmpty()) live.tufan.app.ui.screens.AudioLine(live.tufan.app.util.AudioInfo.ordered(langs, want))
+                        else Text("OK to open · any arrow to keep browsing", color = Color(0xFF8A8A98), fontSize = 12.sp, maxLines = 1)
+                    }
                 }
             }
         }

@@ -273,12 +273,15 @@ private fun HomeBackdropView() {
         delay(650)
         shown = req
     }
-    Box(Modifier.fillMaxWidth().fillMaxHeight(0.72f)) {
-        Crossfade(shown, animationSpec = androidx.compose.animation.core.tween(450), label = "backdrop") { it2 ->
-            if (it2 != null) Poster(it2, Modifier.fillMaxSize(), wantBackdrop = true)
+    // the picture at its own wide shape, in the top right (nothing of it is cropped off), fading into the page
+    Box(Modifier.fillMaxSize()) {
+        Box(Modifier.align(Alignment.TopEnd).fillMaxWidth(0.82f).aspectRatio(16f / 9f)) {
+            Crossfade(shown, animationSpec = androidx.compose.animation.core.tween(450), label = "backdrop") { it2 ->
+                if (it2 != null) Poster(it2, Modifier.fillMaxSize(), wantBackdrop = true)
+            }
+            Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Tc.bg, 0.30f to Tc.bg.copy(alpha = 0.75f), 0.65f to Color.Transparent)))
+            Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.55f to Color.Transparent, 1f to Tc.bg)))
         }
-        Box(Modifier.fillMaxSize().background(Brush.horizontalGradient(0f to Tc.bg, 0.38f to Tc.bg.copy(alpha = 0.82f), 0.75f to Color.Transparent)))
-        Box(Modifier.fillMaxSize().background(Brush.verticalGradient(0.45f to Color.Transparent, 1f to Tc.bg)))
     }
 }
 

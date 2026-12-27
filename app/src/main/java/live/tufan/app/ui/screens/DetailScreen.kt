@@ -1,5 +1,7 @@
 package live.tufan.app.ui.screens
 
+import androidx.compose.material.icons.automirrored.filled.VolumeUp
+import androidx.compose.ui.text.withStyle
 import kotlinx.coroutines.sync.withPermit
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
@@ -181,6 +183,8 @@ fun DetailScreen(rawItem: MediaItem) {
     if (!tv) LaunchedEffect(Unit) { live.tufan.app.data.CastLink.discover() }
     var speeds by remember(item.key) { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var deadUrls by remember(item.key) { mutableStateOf<Set<String>>(emptySet()) }
+    var resolved by remember(item.key) { mutableStateOf<Map<String, Playable>>(emptyMap()) }
+    fun eff(v: VersionOption): Playable? = v.playable?.let { resolved[it.progressKey] ?: it }
 
     val d = detail
     val description = d?.description ?: meta?.overview
@@ -209,13 +213,13 @@ fun DetailScreen(rawItem: MediaItem) {
         }
         // Best first: servers that work, answer quickly enough to stream (under ~0.4 s), then the best picture
         // this TV shows, then the server you used last for this title, then the quickest.
-        fun responsive(v: VersionOption) = v.playable?.url?.let { u -> speeds[u] }?.let { it < 400 } ?: true
+        fun responsive(v: VersionOption) = eff(v)?.url?.let { u -> speeds[u] }?.let { it < 400 } ?: true
         val rest = all.filter { it !== first }.sortedWith(compareBy<VersionOption>(
             { health(it) },
             { if (responsive(it)) 0 else 1 },
             { -live.tufan.app.util.DeviceCaps.qualityScore(it.label + " " + (it.playable?.url ?: it.alt?.title ?: "")) },
             { val ps = Store.titlePrefs(item).source; if (ps != null && it.sourceId == ps) 0 else 1 },
-            { it.playable?.url?.let { u -> speeds[u] } ?: Long.MAX_VALUE },
+            { eff(it)?.url?.let { u -> speeds[u] } ?: Long.MAX_VALUE },
         ))
         return listOfNotNull(first) + rest
     }
@@ -271,8 +275,32 @@ fun DetailScreen(rawItem: MediaItem) {
     val versionOptionsRaw = versionOptionsAll.filter { live.tufan.app.util.DeviceCaps.canPlay(it.label + " " + (it.playable?.url ?: it.alt?.title ?: "")) }
         .ifEmpty { versionOptionsAll }
 
-    LaunchedEffect(versionOptionsRaw.map { it.playable?.url }) {
-        val urls = versionOptionsRaw.mapNotNull { it.playable?.url?.takeIf { u -> u.startsWith("http") } }
+    // Versions whose real address is only known after asking the server (tokens etc.) are resolved in the
+    // background, so every card can show its speed, its real name and its audio languages.
+    LaunchedEffect(versionOptionsRaw.map { it.playable?.progressKey }) {
+        val gate = kotlinx.coroutines.sync.Semaphore(4)
+        kotlinx.coroutines.coroutineScope {
+            versionOptionsRaw.mapNotNull { it.playable }.filter { (it.resolveRef != null || !it.url.startsWith("http")) && it.progressKey !in resolved }
+                .forEach { p -> launch {
+                    val r = gate.withPermit { runCatching { kotlinx.coroutines.withTimeout(10_000) { Catalog.resolve(p) } }.getOrNull() }
+                    if (r != null && r.url.startsWith("http")) resolved = resolved + (p.progressKey to r)
+                } }
+        }
+    }
+    // audio languages, read from the start of each file (the file name gives a first answer straight away)
+    var langs by remember(item.key) { mutableStateOf<Map<String, List<String>>>(emptyMap()) }
+    LaunchedEffect(versionOptionsRaw.map { eff(it)?.url }) {
+        if (isSeries) return@LaunchedEffect
+        kotlinx.coroutines.coroutineScope {
+            versionOptionsRaw.mapNotNull { eff(it) }.filter { it.url.startsWith("http") && it.url !in langs }.distinctBy { it.url }
+                .forEach { p -> launch { live.tufan.app.util.AudioInfo.probe(p)?.takeIf { it.isNotEmpty() }?.let { langs = langs + (p.url to it) } } }
+        }
+    }
+    fun langsOf(v: VersionOption): List<String> = eff(v)?.url?.let { langs[it] } ?: live.tufan.app.util.AudioInfo.known(eff(v), v.label)
+    val wantLang = live.tufan.app.util.AudioLang.want(item, meta?.lang)
+
+    LaunchedEffect(versionOptionsRaw.map { eff(it)?.url }) {
+        val urls = versionOptionsRaw.mapNotNull { eff(it)?.url?.takeIf { u -> u.startsWith("http") } }
         if (urls.size > 1 || alts.isNotEmpty()) {
             val m = HashMap<String, Long>()
             val dead = HashSet<String>()
@@ -392,6 +420,13 @@ fun DetailScreen(rawItem: MediaItem) {
                             Spacer(Modifier.height(6.dp))
                             Text(genres.joinToString("  •  "), color = Tc.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         }
+                        if (!isSeries) {
+                            val all = live.tufan.app.util.AudioInfo.ordered(versionOptions.flatMap { langsOf(it) }.distinct(), wantLang)
+                            Box(Modifier.padding(top = 6.dp).height(20.dp)) {
+                                if (all.isNotEmpty()) AudioLine(all, size = 13.sp, prefix = "Audio:",
+                                    note = if (all.size > 1 && all.first() == live.tufan.app.util.AudioLang.name(wantLang)) "Starts in ${all.first()}" else null)
+                            }
+                        }
                         if (tv) {
                             // fixed room for the plot (it can arrive a moment later) so the buttons never jump
                             Box(Modifier.padding(top = 10.dp).height(58.dp)) {
@@ -436,8 +471,8 @@ fun DetailScreen(rawItem: MediaItem) {
                 item(key = "versions") {
                     LazyRow(contentPadding = PaddingValues(horizontal = screenPad()), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                         items(versionOptions, key = { it.sub + "|" + (it.playable?.url ?: it.alt?.key ?: it.label) }) { v ->
-                            val fast = v.playable?.url != null && v.playable.url == fastestUrl && speeds.size > 1
-                            val url = v.playable?.url
+                            val url = eff(v)?.url
+                            val fast = url != null && url == fastestUrl && speeds.size > 1
                             val waiting = v.playable == null && v.alt != null && v.alt.key !in altDetails
                             val st = if (waiting) live.tufan.app.util.ServerStatus.Status(live.tufan.app.util.ServerStatus.Level.UNKNOWN, "Checking…", null)
                             else live.tufan.app.util.ServerStatus.forServer(
@@ -445,7 +480,9 @@ fun DetailScreen(rawItem: MediaItem) {
                                 dead = (url?.let { live.tufan.app.data.ServerHealth.isDead(it) } ?: false) || (v.playable == null && v.alt != null),
                             )
                             val cinema = live.tufan.app.util.ServerStatus.isCinema(v.label + " " + (url ?: v.alt?.ref ?: ""))
-                            VersionCard(v, st.copy(word = if (fast && st.level != live.tufan.app.util.ServerStatus.Level.SLOW) "Fastest" else st.word), cinema) { playVersion(v, versionOptions) }
+                            val shownLabel = if (v.label == "Play" || v.label.isBlank()) url?.let { fileLabel(it) } ?: v.label else v.label
+                            VersionCard(v.copy(label = shownLabel), st.copy(word = if (fast && st.level != live.tufan.app.util.ServerStatus.Level.SLOW) "Fastest" else st.word), cinema,
+                                live.tufan.app.util.AudioInfo.ordered(langsOf(v), wantLang)) { playVersion(v, versionOptions) }
                         }
                     }
                 }
@@ -583,7 +620,7 @@ private fun Buttons(ready: Boolean, series: Boolean, fav: Boolean, onPlay: () ->
 }
 
 @Composable
-private fun VersionCard(v: VersionOption, status: live.tufan.app.util.ServerStatus.Status, cinema: Boolean, onClick: () -> Unit) {
+private fun VersionCard(v: VersionOption, status: live.tufan.app.util.ServerStatus.Status, cinema: Boolean, langs: List<String>, onClick: () -> Unit) {
     val interaction = remember { MutableInteractionSource() }
     val focused by interaction.collectIsFocusedAsState()
     Column(
@@ -612,7 +649,38 @@ private fun VersionCard(v: VersionOption, status: live.tufan.app.util.ServerStat
             Spacer(Modifier.width(6.dp))
             Text(status.line, color = if (focused) Color.Black else status.color, style = MaterialTheme.typography.bodySmall, fontWeight = FontWeight.Bold, maxLines = 1)
         }
+        // audio languages in this file; the one in bold plays first (fixed height, so cards stay the same size)
+        Spacer(Modifier.height(4.dp))
+        Box(Modifier.height(18.dp)) { if (langs.isNotEmpty()) AudioLine(langs, focused) }
     }
+}
+
+/** 🔈 English · Hindi — the first one (bold) is the one that plays. */
+@Composable
+fun AudioLine(langs: List<String>, dark: Boolean = false, size: androidx.compose.ui.unit.TextUnit = 12.sp, prefix: String? = null, note: String? = null) {
+    val lo = if (dark) Color(0xFF55556A) else Color(0xFF9A9AA8)
+    val hi = if (dark) Color.Black else Color.White
+    Row(verticalAlignment = Alignment.CenterVertically) {
+        Icon(Icons.AutoMirrored.Filled.VolumeUp, null, tint = lo, modifier = Modifier.size(13.dp))
+        Spacer(Modifier.width(5.dp))
+        Text(
+            androidx.compose.ui.text.buildAnnotatedString {
+                prefix?.let { withStyle(androidx.compose.ui.text.SpanStyle(color = lo)) { append("$it ") } }
+                withStyle(androidx.compose.ui.text.SpanStyle(color = hi, fontWeight = FontWeight.Bold)) { append(langs.first()) }
+                langs.drop(1).forEach { withStyle(androidx.compose.ui.text.SpanStyle(color = lo)) { append(" · $it") } }
+                note?.let { withStyle(androidx.compose.ui.text.SpanStyle(color = Color(0xFF6D6D7A))) { append("    $it") } }
+            },
+            fontSize = size, maxLines = 1, overflow = TextOverflow.Ellipsis,
+        )
+    }
+}
+
+/** A short name for a version from its file name: "Movie.2024.1080p.WEB-DL.Hindi.x264.mkv" → "1080p WEB-DL". */
+private fun fileLabel(url: String): String? {
+    val n = live.tufan.app.net.Urls.decode(url.substringAfterLast('/').substringBefore('?'))
+    val q = Regex("(?i)\\b(2160p|4k|1080p|720p|480p)\\b").find(n)?.value
+    val src = Regex("(?i)\\b(web-?dl|webrip|blu-?ray|brrip|bdrip|hdrip|dvdrip|hdtc|hdts|hdcam|camrip|hdtv)\\b").find(n)?.value
+    return listOfNotNull(q, src).joinToString(" ").ifBlank { null }
 }
 
 /** Long-press on an episode: tick or untick it, or tick everything up to it (watched somewhere else). */

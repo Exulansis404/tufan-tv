@@ -47,14 +47,5 @@ object AudioLang {
 
     fun matches(trackLabel: String, code: String): Boolean = words[code]?.containsMatchIn(trackLabel.lowercase()) == true
 
-    /** Languages a file name promises, e.g. "1080p BluRay Hin+Eng" → [Hindi, English]. Empty when it says nothing. */
-    fun fromName(text: String): List<String> {
-        val t = text.lowercase().replace('+', ' ').replace('-', ' ').replace('.', ' ').replace('_', ' ')
-        val found = words.filterKeys { it != "en" || Regex("""\b(english|eng)\b""").containsMatchIn(t) }
-            .filter { (k, r) -> if (k == "hi") Regex("""\b(hindi|hin)\b""").containsMatchIn(t) else if (k == "bn") Regex("""\b(bengali|bangla|ben)\b""").containsMatchIn(t) else r.containsMatchIn(t) }
-            .keys.mapNotNull { names[it] }
-        return found
-    }
-
     fun name(code: String) = names[code] ?: code
 }
