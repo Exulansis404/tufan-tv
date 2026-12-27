@@ -56,6 +56,7 @@ object Store {
         val am = ctx.getSystemService(Context.ACTIVITY_SERVICE) as android.app.ActivityManager
         val lowEnd = am.isLowRamDevice || am.memoryClass < 192
         previews.value = prefs.getBoolean("previews", !lowEnd)
+        previewSound.value = prefs.getBoolean("previewSound", true)
         recentSearches.clear()
         prefs.getString("recentSearches", null)?.split('\n')?.filter { it.isNotBlank() }?.let { recentSearches.addAll(it) }
         tmdbKey.value = (prefs.getString("tmdb", "") ?: "").ifBlank { live.tufan.app.BuildConfig.TMDB_KEY }
@@ -352,6 +353,9 @@ object Store {
     /** Netflix-style previews while browsing (TV). */
     val previews = androidx.compose.runtime.mutableStateOf(true)
     fun setPreviews(on: Boolean) { previews.value = on; prefs.edit().putBoolean("previews", on).apply() }
+    /** Previews play with sound (fades in, a little quieter than normal). */
+    val previewSound = androidx.compose.runtime.mutableStateOf(true)
+    fun setPreviewSound(on: Boolean) { previewSound.value = on; prefs.edit().putBoolean("previewSound", on).apply() }
 
     var lastChannel: String?
         get() = prefs.getString("lastch", null)

@@ -371,10 +371,18 @@ fun SettingsScreen() {
         if (tv) item {
             SettingRow(
                 title = "Previews while browsing",
-                sub = if (Store.previews.value) "On: a title plays silently behind after the highlight rests on it for 2 seconds" else "Off",
+                sub = if (Store.previews.value) "On: rest on a poster for 2 seconds and it plays in a card, for as long as you stay on it" else "Off",
                 dot = if (Store.previews.value) Tc.green else Tc.faint,
                 action = if (Store.previews.value) "Turn off" else "Turn on",
             ) { Store.setPreviews(!Store.previews.value) }
+        }
+        if (tv && Store.previews.value) item {
+            SettingRow(
+                title = "Preview sound",
+                sub = if (Store.previewSound.value) "On: previews play with sound, fading in gently" else "Off: previews are silent",
+                dot = if (Store.previewSound.value) Tc.green else Tc.faint,
+                action = if (Store.previewSound.value) "Turn off" else "Turn on",
+            ) { Store.setPreviewSound(!Store.previewSound.value) }
         }
         if (tv) item {
             var fps by remember { mutableStateOf(Store.matchFrameRate) }

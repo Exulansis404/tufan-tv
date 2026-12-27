@@ -77,7 +77,7 @@ object CardPreview {
 private fun PreviewVideo(item: MediaItem, playable: Playable?, waitMs: Long, modifier: Modifier, onShown: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     var active by remember { mutableStateOf(true) }
-    var player by remember { mutableStateOf<ExoPlayer?>(null) }
+    var player by remember(Store.previewSound.value) { mutableStateOf<ExoPlayer?>(null) }
     var aspect by remember(item.key) { mutableStateOf(16f / 9f) }
     fun free() { runCatching { player?.stop(); player?.clearMediaItems() } }
     val owner = androidx.compose.ui.platform.LocalLifecycleOwner.current
@@ -103,29 +103,38 @@ private fun PreviewVideo(item: MediaItem, playable: Playable?, waitMs: Long, mod
         val s = withTimeoutOrNull(5000) { runCatching { playable?.takeIf { easy(it) }?.let { Catalog.resolve(it) } ?: previewStream(item) }.getOrNull() }
             ?: return@LaunchedEffect
         if (!s.url.startsWith("http")) return@LaunchedEffect
-        val p = player ?: runCatching { newPlayer(ctx) }.getOrNull()?.also { player = it } ?: return@LaunchedEffect
+        val p = player ?: runCatching { newPlayer(ctx, Store.previewSound.value) }.getOrNull()?.also { player = it } ?: return@LaunchedEffect
         delay(50)
         var failed = false
+        val start = if (item.kind == Kind.SERIES) 90_000L else 420_000L
         val l = object : Player.Listener {
             override fun onPlayerError(error: PlaybackException) { failed = true }
+            // keep going while the highlight stays: at the end, start again from the preview point
+            override fun onPlaybackStateChanged(state: Int) {
+                if (state == Player.STATE_ENDED) runCatching { p.seekTo(if (p.duration > start + 60_000) start else 0L); p.play() }
+            }
             override fun onVideoSizeChanged(v: androidx.media3.common.VideoSize) {
                 if (v.width > 0 && v.height > 0) aspect = v.width * v.pixelWidthHeightRatio / v.height
             }
         }
         p.addListener(l)
         try {
-            val start = if (item.kind == Kind.SERIES) 90_000L else 420_000L
+            p.volume = 0f
             p.setMediaItem(ExoItem.fromUri(Urls.safe(s.url)), start)
             p.prepare()
             p.playWhenReady = true
             val ok = withTimeoutOrNull(8000) { while (!(p.isPlaying && p.playbackState == Player.STATE_READY) && !failed) delay(150); !failed } ?: false
             if (!ok) { free(); return@LaunchedEffect }
             onShown(true)
-            delay(30_000)
-            onShown(false)
-            delay(800)
-            free()
+            // sound fades in gently once the picture is up (a little quieter than normal playback)
+            if (Store.previewSound.value) {
+                delay(600)
+                for (i in 1..20) { p.volume = 0.7f * i / 20f; delay(50) }
+            }
+            // plays (and loops) for as long as the highlight stays here
+            kotlinx.coroutines.awaitCancellation()
         } finally {
+            runCatching { p.volume = 0f }
             p.removeListener(l)
         }
     }
@@ -200,17 +209,30 @@ fun CardPreviewOverlay() {
 private fun Modifier.androidx_border(): Modifier =
     this.then(Modifier.border(3.dp, androidx.compose.ui.graphics.Color.White, androidx.compose.foundation.shape.RoundedCornerShape(14.dp)))
 
-/** A player only for previews: no audio, at most 1080p, a small cushion. */
+/**
+ * A player only for previews: at most 1080p, a small cushion. With sound, the sound is decoded here and
+ * played as ordinary stereo: it's never handed to the TV or soundbar as Dolby (that's what could lock
+ * some TVs up). Without sound there's no audio at all.
+ */
 @OptIn(UnstableApi::class)
-private fun newPlayer(ctx: android.content.Context): ExoPlayer {
+private fun newPlayer(ctx: android.content.Context, sound: Boolean): ExoPlayer {
     val ds = OkHttpDataSource.Factory(Http.media).setUserAgent(Http.UA)
-    return ExoPlayer.Builder(ctx, DefaultRenderersFactory(ctx).setEnableDecoderFallback(true))
+    val renderers = object : DefaultRenderersFactory(ctx) {
+        override fun buildAudioSink(context: android.content.Context, enableFloatOutput: Boolean, enableAudioTrackPlaybackParams: Boolean): androidx.media3.exoplayer.audio.AudioSink {
+            @Suppress("DEPRECATION")
+            return androidx.media3.exoplayer.audio.DefaultAudioSink.Builder(context)
+                .setAudioCapabilities(androidx.media3.exoplayer.audio.AudioCapabilities.DEFAULT_AUDIO_CAPABILITIES)
+                .build()
+        }
+    }.setEnableDecoderFallback(true)
+    return ExoPlayer.Builder(ctx, renderers)
         .setMediaSourceFactory(DefaultMediaSourceFactory(androidx.media3.datasource.DefaultDataSource.Factory(ctx, ds)))
         .setLoadControl(DefaultLoadControl.Builder().setBufferDurationsMs(4_000, 10_000, 1_000, 2_000).build())
         .build().apply {
             volume = 0f
             trackSelectionParameters = trackSelectionParameters.buildUpon()
-                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, true)
+                .setTrackTypeDisabled(C.TRACK_TYPE_AUDIO, !sound)
+                .setMaxAudioChannelCount(2)
                 .setTrackTypeDisabled(C.TRACK_TYPE_TEXT, true)
                 .setMaxVideoSize(1920, 1080)
                 .build()

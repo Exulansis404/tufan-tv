@@ -1,4 +1,4 @@
 What's new
-• Previews, Netflix style: rest on a poster for 2 seconds and it grows into a video card. OK opens it, any arrow keeps browsing
-• Title pages: the preview behind the title now shows the whole picture
-• Fixed: previews could freeze some TVs
+• Previews now play with sound, fading in gently. Turn the sound off in Settings if you prefer quiet browsing
+• A preview keeps playing for as long as you stay on the card
+• Previews, Netflix style: rest on a poster for 2 seconds and it grows into a video card
