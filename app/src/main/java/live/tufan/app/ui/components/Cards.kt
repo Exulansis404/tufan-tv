@@ -216,22 +216,31 @@ private val placeholderColors = listOf(
 /** Poster with automatic IMDb/TMDB fallback when the source has none. */
 @Composable
 fun Poster(item: MediaItem, modifier: Modifier = Modifier, wantBackdrop: Boolean = false) {
-    var url by remember(item.key) { mutableStateOf(if (wantBackdrop) item.backdrop ?: item.poster else item.poster) }
-    var failed by remember(item.key) { mutableStateOf(false) }
-    LaunchedEffect(item.key, failed) {
+    // Wide spots (banner, preview card, episode tiles, title page) get a wide picture. The tall poster is only a
+    // last resort there, and then it's shown whole on the right instead of being cropped into a strip.
+    var url by remember(item.key, wantBackdrop) { mutableStateOf(if (wantBackdrop) item.backdrop else item.poster) }
+    var tallOnly by remember(item.key, wantBackdrop) { mutableStateOf(false) }
+    var failed by remember(item.key, wantBackdrop) { mutableStateOf(false) }
+    LaunchedEffect(item.key, wantBackdrop, failed) {
         if ((url == null || failed) && item.kind in setOf(Kind.MOVIE, Kind.SERIES, Kind.FOLDER, Kind.FILE)) {
-            val m = Meta.lookup(item.title, item.year, item.kind, full = true)
-            val u = if (wantBackdrop) m?.backdrop ?: m?.poster else m?.poster
-            if (u != null && u != url) { url = u; failed = false }
-        }
+            val m = runCatching { Meta.lookup(item.title, item.year, item.kind, full = true) }.getOrNull()
+            val wide = if (wantBackdrop) m?.backdrop else m?.poster
+            if (wide != null && wide != url) { url = wide; failed = false; tallOnly = false }
+            else if (wantBackdrop) {
+                val tall = item.poster ?: m?.poster
+                if (tall != null && tall != url) { url = tall; failed = false; tallOnly = true }
+            }
+        } else if (url == null && wantBackdrop && item.poster != null) { url = item.poster; tallOnly = true }
     }
     Box(modifier.background(Tc.surface2)) {
         // the title/icon placeholder costs text layout on every card; only draw it when there's no picture
-        if (url == null || failed) Placeholder(item)
+        if (url == null || failed) { if (!wantBackdrop || failed) Placeholder(item) }
         else Box(Modifier.fillMaxSize().background(placeholderColors[abs(item.title.hashCode()) % placeholderColors.size].copy(alpha = 0.35f)))
         if (url != null) {
             AsyncImage(
-                model = url, contentDescription = item.title, contentScale = ContentScale.Crop,
+                model = url, contentDescription = item.title,
+                contentScale = if (tallOnly) ContentScale.Fit else ContentScale.Crop,
+                alignment = if (tallOnly) Alignment.CenterEnd else Alignment.Center,
                 modifier = Modifier.fillMaxSize(),
                 onError = { failed = true },
             )
