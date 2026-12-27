@@ -228,7 +228,8 @@ fun Poster(item: MediaItem, modifier: Modifier = Modifier, wantBackdrop: Boolean
     LaunchedEffect(item.key, wantBackdrop, failed) {
         if ((url == null || failed) && item.kind in setOf(Kind.MOVIE, Kind.SERIES, Kind.FOLDER, Kind.FILE)) {
             val m = runCatching { Meta.lookup(item.title, item.year, item.kind, full = true) }.getOrNull()
-            val wide = if (wantBackdrop) m?.backdrop else m?.poster
+            // no wide picture from the normal lookup: search harder before settling for the poster
+            val wide = if (wantBackdrop) m?.backdrop ?: runCatching { Meta.wide(item.title, item.year, item.kind) }.getOrNull() else m?.poster
             if (wide != null && wide != url) { url = wide; failed = false; tallOnly = false }
             else if (wantBackdrop) {
                 val tall = item.poster ?: m?.poster
@@ -236,9 +237,18 @@ fun Poster(item: MediaItem, modifier: Modifier = Modifier, wantBackdrop: Boolean
             }
         } else if (url == null && wantBackdrop && item.poster != null) { url = item.poster; tallOnly = true }
     }
+    // a "wide" picture that turns out to be a tall poster: look for a real wide one
+    var triedWide by remember(item.key, wantBackdrop) { mutableStateOf(false) }
+    LaunchedEffect(item.key, wantBackdrop, shape) {
+        if (wantBackdrop && shape > 0f && shape < 1.3f && !triedWide) {
+            triedWide = true
+            runCatching { Meta.wide(item.title, item.year, item.kind) }.getOrNull()?.takeIf { it != url }?.let { url = it; tallOnly = false; shape = 0f; sharpFailed = false }
+        }
+    }
     val tall = tallOnly || (shape > 0f && shape < 1.3f)
     // big spots ask for the sharp full-size picture, not a thumbnail
-    val model = url?.let { if (wantBackdrop && !sharpFailed) Pictures.sharp(it, tall, banner) else it }
+    val screenPx = with(androidx.compose.ui.platform.LocalDensity.current) { androidx.compose.ui.platform.LocalConfiguration.current.screenWidthDp.dp.roundToPx() }
+    val model = url?.let { if (wantBackdrop && !sharpFailed) Pictures.sharp(it, tall, banner, screenPx) else it }
     // whole picture, soft edges: banners always; tiles only when all there is is a tall poster
     val soft = wantBackdrop && (banner || tall)
     Box(modifier.background(if (soft) Color.Transparent else Tc.surface2)) {
@@ -278,11 +288,21 @@ private fun Modifier.softEdges(shape: Float, tall: Boolean): Modifier = this
 /** Sharper versions of picture addresses: full-size instead of thumbnails, for the big spots. */
 object Pictures {
     private val wpThumb = Regex("""-\d{2,4}x\d{2,4}(\.(?:jpe?g|png|webp))$""", RegexOption.IGNORE_CASE)
-    fun sharp(u: String, tall: Boolean, banner: Boolean): String = when {
-        "image.tmdb.org/t/p/" in u -> u.replace(Regex("""/t/p/[a-z0-9]+/"""), if (banner && !tall) "/t/p/original/" else if (tall) "/t/p/w780/" else "/t/p/w1280/")
-        "media-amazon.com" in u && "._V1_" in u -> u.substringBefore("._V1_") + "._V1_QL90_UX1200_.jpg"
-        wpThumb.containsMatchIn(u) -> u.replace(wpThumb, "$1")
-        else -> u
+    /**
+     * Banners: the full-size picture, resized to this screen's width and compressed (WebP) by an image service, so it's
+     * crisp and still small (about 100–200 KB). If that service can't be reached, the normal picture is used.
+     */
+    fun sharp(u: String, tall: Boolean, banner: Boolean, screenPx: Int = 1920): String {
+        val full = when {
+            "image.tmdb.org/t/p/" in u -> u.replace(Regex("""/t/p/[a-z0-9]+/"""), if (tall) "/t/p/w780/" else "/t/p/original/")
+            "media-amazon.com" in u && "._V1_" in u -> u.substringBefore("._V1_") + "._V1_QL90_UX1200_.jpg"
+            wpThumb.containsMatchIn(u) -> u.replace(wpThumb, "$1")
+            else -> u
+        }
+        if (!banner) return if ("/t/p/original/" in full) full.replace("/t/p/original/", "/t/p/w1280/") else full
+        val w = (if (tall) screenPx / 2 else (screenPx * 0.85f).toInt()).coerceIn(640, 1920)
+        val size = if (tall) "h=${(w * 1.5f).toInt()}" else "w=$w"
+        return "https://wsrv.nl/?url=" + java.net.URLEncoder.encode(full, "UTF-8") + "&$size&output=webp&q=82&we"
     }
 }
 

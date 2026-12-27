@@ -86,6 +86,65 @@ object Meta {
         return result
     }
 
+    /**
+     * A wide picture (16:9 backdrop) for a title, searched harder than the normal lookup: both kinds (movie / series),
+     * with and without the year, by IMDb id, and through all of TMDB's pictures for the title.
+     * Remembered on the device; "nothing found" is asked again after three days.
+     */
+    suspend fun wide(title: String, year: String?, kind: Kind): String? {
+        val key = Store.tmdbKey.value
+        if (key.isBlank()) return null
+        val clean = Names.cleanTitle(title)
+        if (clean.length < 2) return null
+        val ck = "wide:" + Names.mergeKey(clean, year)
+        Store.metaCache().getString(ck, null)?.let { v ->
+            if (!v.startsWith("-")) return v
+            if (System.currentTimeMillis() - (v.drop(1).toLongOrNull() ?: 0L) < 3 * 86_400_000L) return null
+        }
+        val found = gate.withPermit { runCatching { findWide(clean, year, kind, key) }.getOrNull() }
+        Store.metaCache().edit().putString(ck, found ?: "-${System.currentTimeMillis()}").apply()
+        return found
+    }
+
+    private suspend fun findWide(title: String, year: String?, kind: Kind, key: String): String? {
+        fun img(path: String?) = path?.takeIf { it.startsWith("/") }?.let { "https://image.tmdb.org/t/p/w1280$it" }
+        val first = if (kind == Kind.SERIES) "tv" else "movie"
+        val types = listOf(first, if (first == "tv") "movie" else "tv")
+        val ids = ArrayList<Pair<String, Int>>()
+        for (type in types) {
+            for (y in listOfNotNull(year, null).distinct()) {
+                val yp = if (y == null) "" else if (type == "tv") "&first_air_date_year=$y" else "&year=$y"
+                val arr = runCatching { Http.json("https://api.themoviedb.org/3/search/$type?api_key=$key&query=${Urls.encode(title)}$yp").optJSONArray("results") }.getOrNull() ?: continue
+                val best = pickTmdb(arr, title, y) ?: continue
+                // only a title with the same name counts (not a lookalike)
+                if (Names.mergeKey(best.optString("title").ifBlank { best.optString("name") }, null) != Names.mergeKey(title, null) &&
+                    Names.mergeKey(best.optString("original_title").ifBlank { best.optString("original_name") }, null) != Names.mergeKey(title, null)) continue
+                img(best.optString("backdrop_path"))?.let { return it }
+                ids += type to best.optInt("id")
+            }
+        }
+        // by IMDb id: TMDB's "find" matches exactly the title IMDb knows
+        imdbId(title, year)?.let { tt ->
+            runCatching {
+                val o = Http.json("https://api.themoviedb.org/3/find/$tt?api_key=$key&external_source=imdb_id")
+                for ((type, arrName) in listOf("movie" to "movie_results", "tv" to "tv_results")) {
+                    val r = o.optJSONArray(arrName)?.optJSONObject(0) ?: continue
+                    img(r.optString("backdrop_path"))?.let { return it }
+                    ids.add(0, type to r.optInt("id"))
+                }
+            }
+        }
+        // every picture TMDB has for the title: the best-liked wide one
+        for ((type, id) in ids.distinct().filter { it.second > 0 }.take(3)) {
+            val arr = runCatching { Http.json("https://api.themoviedb.org/3/$type/$id/images?api_key=$key").optJSONArray("backdrops") }.getOrNull() ?: continue
+            val best = (0 until arr.length()).mapNotNull { arr.optJSONObject(it) }
+                .filter { it.optDouble("aspect_ratio", 0.0) in 1.6..2.0 && it.optInt("width") >= 1280 }
+                .maxByOrNull { it.optDouble("vote_average", 0.0) * 10 + it.optInt("vote_count") }
+            img(best?.optString("file_path"))?.let { return it }
+        }
+        return null
+    }
+
     /** IMDb id ("tt1234567") for a title, used to find subtitles. */
     suspend fun imdbId(title: String, year: String?): String? {
         val clean = Names.cleanTitle(title)

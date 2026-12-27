@@ -1,5 +1,6 @@
 package live.tufan.app.ui.screens
 
+import androidx.compose.ui.unit.sp
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.interaction.MutableInteractionSource
@@ -323,7 +324,7 @@ fun MyListScreen() {
 @Composable
 fun SettingsScreen() {
     val tv = LocalIsTv.current
-    var key by remember { mutableStateOf(Store.tmdbKey.value) }
+    var editingKey by remember { mutableStateOf(false) }
     // Servers: how quickly each one answers right now, measured when Settings opens (and on Check again)
     var pingRound by remember { mutableStateOf(0) }
     val pings = remember { androidx.compose.runtime.mutableStateMapOf<String, Long>() }
@@ -465,19 +466,24 @@ fun SettingsScreen() {
         item { Header("Movie information (TMDB)") }
         item {
             Column {
-                Text("Posters, plots and ratings come from TMDB and IMDb. A key is already built in; paste your own here to change it.",
+                Text("Posters, plots and ratings come from TMDB and IMDb. A key is already built in; press Edit to use your own.",
                     color = Tc.muted, style = MaterialTheme.typography.bodyMedium, modifier = Modifier.widthIn(max = 720.dp))
-                Spacer(Modifier.height(8.dp))
+                Spacer(Modifier.height(10.dp))
+                // the key is shown hidden, in a box that can't be typed into; only Edit can change it
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    OutlinedTextField(
-                        value = key, onValueChange = { key = it }, singleLine = true,
-                        modifier = Modifier.widthIn(max = 460.dp).weight(1f, fill = false),
-                        shape = RoundedCornerShape(12.dp),
-                        colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Tc.accent, unfocusedBorderColor = Tc.surface3),
-                    )
-                    Spacer(Modifier.width(10.dp))
-                    PillButton("Save", onClick = { Store.setTmdbKey(key) }, small = true)
+                    val k = Store.tmdbKey.value
+                    val builtIn = k == live.tufan.app.BuildConfig.TMDB_KEY
+                    Column(Modifier.widthIn(min = 280.dp, max = 460.dp).background(Tc.surface, RoundedCornerShape(12.dp)).padding(horizontal = 16.dp, vertical = 10.dp)) {
+                        Text(if (k.isBlank()) "No key" else "•".repeat(minOf(20, (k.length - 4).coerceAtLeast(4))) + k.takeLast(4),
+                            color = Color.White, fontSize = 16.sp, letterSpacing = 1.sp, maxLines = 1)
+                        Text(if (k.isBlank()) "Movie information is off" else if (builtIn) "Built-in key" else "Your own key",
+                            color = Tc.muted, style = MaterialTheme.typography.bodySmall)
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    PillButton("Edit", onClick = { editingKey = true }, small = true)
                 }
+                // the pop-up lives with the row that opened it
+                if (editingKey) KeyDialog { editingKey = false }
             }
         }
 
@@ -575,3 +581,52 @@ private val serverRows = listOf(
     ServerRow("Live TV · C", "Live channels", "live4"),
     ServerRow("Live TV · D", "Live channels", "live6"),
 )
+
+
+/** Paste a new TMDB key: it's checked with TMDB before it's saved. */
+@Composable
+private fun KeyDialog(onClose: () -> Unit) {
+    var text by remember { mutableStateOf("") }
+    var note by remember { mutableStateOf<String?>(null) }
+    var checking by remember { mutableStateOf(false) }
+    val scope = rememberCoroutineScope()
+    val focus = remember { androidx.compose.ui.focus.FocusRequester() }
+    LaunchedEffect(Unit) { kotlinx.coroutines.delay(150); runCatching { focus.requestFocus() } }
+    fun save(k: String) {
+        val v = k.trim()
+        if (v.isBlank()) { note = "Paste a key first"; return }
+        checking = true; note = "Checking the key with TMDB…"
+        scope.launch {
+            val ok = kotlinx.coroutines.withContext(kotlinx.coroutines.Dispatchers.IO) {
+                runCatching { live.tufan.app.net.Http.json("https://api.themoviedb.org/3/configuration?api_key=" + live.tufan.app.net.Urls.encode(v)).has("images") }.getOrDefault(false)
+            }
+            checking = false
+            if (ok) { Store.setTmdbKey(v); onClose() } else note = "TMDB didn't accept this key. Check it and try again."
+        }
+    }
+    androidx.compose.ui.window.Dialog(onDismissRequest = onClose) {
+        Column(Modifier.widthIn(max = 520.dp).fillMaxWidth().background(Tc.surface, RoundedCornerShape(18.dp)).padding(24.dp)) {
+            Text("TMDB key", style = MaterialTheme.typography.headlineSmall)
+            Spacer(Modifier.height(6.dp))
+            Text("Paste your key and press Save. It's checked before it's used.", color = Tc.muted, style = MaterialTheme.typography.bodyMedium)
+            Spacer(Modifier.height(14.dp))
+            OutlinedTextField(
+                value = text, onValueChange = { text = it; note = null }, singleLine = true,
+                placeholder = { Text("Paste the key here", color = Tc.muted) },
+                modifier = Modifier.fillMaxWidth().focusRequester(focus),
+                shape = RoundedCornerShape(12.dp),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+                keyboardActions = KeyboardActions(onDone = { save(text) }),
+                colors = OutlinedTextFieldDefaults.colors(focusedBorderColor = Tc.accent, unfocusedBorderColor = Tc.surface3, cursorColor = Tc.accent),
+            )
+            note?.let { Spacer(Modifier.height(8.dp)); Text(it, color = if (checking) Tc.muted else Tc.accent, style = MaterialTheme.typography.bodySmall) }
+            Spacer(Modifier.height(18.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(10.dp)) {
+                PillButton(if (checking) "Checking…" else "Save", onClick = { if (!checking) save(text) }, primary = true)
+                PillButton("Cancel", onClick = onClose)
+                if (Store.tmdbKey.value != live.tufan.app.BuildConfig.TMDB_KEY && live.tufan.app.BuildConfig.TMDB_KEY.isNotBlank())
+                    PillButton("Use built-in key", onClick = { Store.setTmdbKey(live.tufan.app.BuildConfig.TMDB_KEY); onClose() })
+            }
+        }
+    }
+}
