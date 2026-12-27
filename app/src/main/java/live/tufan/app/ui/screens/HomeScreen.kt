@@ -1,5 +1,8 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
 package live.tufan.app.ui.screens
 
+import androidx.compose.foundation.relocation.bringIntoViewResponder
+import androidx.compose.ui.layout.onSizeChanged
 import androidx.compose.animation.Crossfade
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
@@ -288,6 +291,19 @@ private fun HeroTv(items: List<MediaItem>, loading: Boolean) {
     LaunchedEffect(item.key) {
         plot = runCatching { live.tufan.app.data.Meta.lookup(item.title, item.year, item.kind, full = true)?.overview }.getOrNull()
     }
+    // Any button in the banner asks the page to show the WHOLE banner, so the page returns to the very top
+    // (otherwise the page glide treats a button like a row and cuts the title and description off).
+    var heroSize by remember { mutableStateOf(androidx.compose.ui.geometry.Size.Zero) }
+    val showWhole = remember {
+        object : androidx.compose.foundation.relocation.BringIntoViewResponder {
+            override fun calculateRectForParent(localRect: androidx.compose.ui.geometry.Rect) =
+                if (heroSize == androidx.compose.ui.geometry.Size.Zero) localRect
+                else androidx.compose.ui.geometry.Rect(androidx.compose.ui.geometry.Offset.Zero, heroSize)
+            override suspend fun bringChildIntoView(localRect: () -> androidx.compose.ui.geometry.Rect?) {}
+        }
+    }
+    Column(Modifier.fillMaxWidth().onSizeChanged { heroSize = androidx.compose.ui.geometry.Size(it.width.toFloat(), it.height.toFloat()) }
+        .bringIntoViewResponder(showWhole)) {
     Column(Modifier.height(300.dp).padding(start = screenPad(), top = 44.dp, end = screenPad()).widthIn(max = 470.dp)) {
         Text("FEATURED", color = Color(0xFF8A8A98), fontSize = 11.sp, fontWeight = FontWeight.SemiBold, letterSpacing = 1.2.sp)
         Spacer(Modifier.height(8.dp))
@@ -318,6 +334,7 @@ private fun HeroTv(items: List<MediaItem>, loading: Boolean) {
                     .background(if (i == index % items.size) Color.White else Color.White.copy(alpha = 0.3f), RoundedCornerShape(2.dp)))
             }
         }
+    }
     }
 }
 
