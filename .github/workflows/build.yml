@@ -46,7 +46,7 @@ jobs:
       - name: Rename APKs
         run: |
           mkdir -p out
-          V=1.1.$(( ${{ github.run_number }} - 57 ))
+          V=1.1.$(( ${{ github.run_number }} - 59 ))
           echo "TUFAN_VERSION=$V" >> "$GITHUB_ENV"
           cp app/build/outputs/apk/release/app-universal-release.apk out/Tufan-$V-universal.apk
           cp app/build/outputs/apk/release/app-armeabi-v7a-release.apk out/Tufan-$V-tv-32bit.apk

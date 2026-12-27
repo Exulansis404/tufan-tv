@@ -15,8 +15,8 @@ android {
         minSdk = 21
         targetSdk = 34
         versionCode = buildNumber
-        // 1.1 started at build 57 (New Year 2027): 1.1.0, 1.1.1, ...
-        versionName = if (buildNumber >= 57) "1.1.${buildNumber - 57}" else "1.0.$buildNumber"
+        // 1.1 started at build 59 (New Year 2027): 1.1.0, 1.1.1, ...
+        versionName = if (buildNumber >= 59) "1.1.${buildNumber - 59}" else "1.0.$buildNumber"
         vectorDrawables { useSupportLibrary = true }
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         buildConfigField("String", "TMDB_KEY", "\"070fb2a04b3d3d0640dac8d65342a79a\"")

@@ -66,7 +66,7 @@ fun BrowsePreview(item: MediaItem?, modifier: Modifier = Modifier, playable: Pla
         AndroidView(
             factory = { c ->
                 android.widget.FrameLayout(c).also { frame ->
-                    val e = engine ?: ExoEngine(ctx).also { it.setMuted(true); engine = it }
+                    val e = engine ?: ExoEngine(ctx, light = true).also { it.setMuted(true); engine = it }
                     e.attach(frame)
                     e.setFit(Fit.ZOOM)
                 }

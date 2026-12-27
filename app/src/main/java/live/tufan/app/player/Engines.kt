@@ -72,7 +72,7 @@ interface PlayerEngine {
 // ------------------------------------------------------------------ ExoPlayer
 
 @OptIn(UnstableApi::class)
-class ExoEngine(private val ctx: Context, boostAtStart: Boolean = false) : PlayerEngine {
+class ExoEngine(private val ctx: Context, boostAtStart: Boolean = false, private val light: Boolean = false) : PlayerEngine {
     /** Built so the sound is decoded here (never sent untouched to a soundbar), because Audio boost was on. */
     val decodesItself = boostAtStart
     private val boost = BoostProcessor().apply { enabled = boostAtStart }
@@ -105,7 +105,7 @@ class ExoEngine(private val ctx: Context, boostAtStart: Boolean = false) : Playe
         // A bigger cushion: keep loading ahead (up to 2 minutes) so a short slowdown on the server
         // doesn't stop the picture, and after a stall, wait for 6 s in hand so it doesn't stop again right away.
         val load = DefaultLoadControl.Builder()
-            .setBufferDurationsMs(50_000, 120_000, 2_000, 6_000)
+            .apply { if (light) setBufferDurationsMs(4_000, 12_000, 1_000, 2_000) else setBufferDurationsMs(50_000, 120_000, 2_000, 6_000) }
             .build()
         ExoPlayer.Builder(ctx, renderers)
             .setBandwidthMeter(meter)
