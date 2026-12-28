@@ -185,6 +185,7 @@ fun DetailScreen(rawItem: MediaItem) {
     var speeds by remember(item.key) { mutableStateOf<Map<String, Long>>(emptyMap()) }
     var deadUrls by remember(item.key) { mutableStateOf<Set<String>>(emptySet()) }
     var resolved by remember(item.key) { mutableStateOf<Map<String, Playable>>(emptyMap()) }
+    var episodeFocused by remember(item.key) { mutableStateOf(false) }
     fun eff(v: VersionOption): Playable? = v.playable?.let { resolved[it.progressKey] ?: it }
 
     val d = detail
@@ -297,6 +298,31 @@ fun DetailScreen(rawItem: MediaItem) {
                 .forEach { p -> launch { live.tufan.app.util.AudioInfo.probe(p)?.takeIf { it.isNotEmpty() }?.let { langs = langs + (p.url to it) } } }
         }
     }
+    // Series: each server that has the show, checked in the background: its seasons, how fast it answers and the
+    // audio languages of its first episode, so the server cards show the same things as a film's version cards.
+    val seriesSources = (listOf(item) + alts.filter { it.kind == Kind.SERIES }).distinctBy { it.key }
+    var srvInfo by remember(item.key) { mutableStateOf<Map<String, SrvInfo>>(emptyMap()) }
+    LaunchedEffect(seriesSources.map { it.key }, d?.item?.key) {
+        if (!isSeries) return@LaunchedEffect
+        val gate = kotlinx.coroutines.sync.Semaphore(3)
+        kotlinx.coroutines.coroutineScope {
+            seriesSources.filter { srvInfo[it.key]?.done != true }.forEach { src -> launch {
+                gate.withPermit {
+                    val det = if (src.key == active.key && d != null) d
+                        else runCatching { kotlinx.coroutines.withTimeout(12_000) { Catalog.detail(src) } }.getOrNull()
+                    val first = det?.seasons?.firstOrNull()?.episodes?.firstOrNull()?.playable
+                    val sample = first?.let { f -> if (f.resolveRef != null || !f.url.startsWith("http"))
+                        runCatching { kotlinx.coroutines.withTimeout(10_000) { Catalog.resolve(f) } }.getOrNull() else f }
+                    val ms = sample?.url?.takeIf { it.startsWith("http") }?.let { latency(it) }
+                    val base = SrvInfo(det?.seasons?.size ?: 0, first?.label, ms, dead = det == null || sample == null || ms == null,
+                        langs = live.tufan.app.util.AudioInfo.known(sample, first?.label), done = false)
+                    srvInfo = srvInfo + (src.key to base)
+                    val exact = sample?.let { live.tufan.app.util.AudioInfo.probe(it) }?.takeIf { it.isNotEmpty() }
+                    srvInfo = srvInfo + (src.key to base.copy(langs = exact ?: base.langs, done = true))
+                }
+            } }
+        }
+    }
     fun langsOf(v: VersionOption): List<String> = eff(v)?.url?.let { langs[it] } ?: live.tufan.app.util.AudioInfo.known(eff(v), v.label)
     val wantLang = live.tufan.app.util.AudioLang.want(item, meta?.lang)
 
@@ -387,7 +413,7 @@ fun DetailScreen(rawItem: MediaItem) {
             // the whole picture at its own shape on the right, edges fading into the page (never cropped)
             Poster(shown, Modifier.align(Alignment.TopEnd).fillMaxHeight().aspectRatio(16f / 9f, matchHeightConstraintsFirst = true), wantBackdrop = true, banner = true)
             // the movie plays silently behind the title after a moment (the version Play would start)
-            if (tv) live.tufan.app.ui.components.BrowsePreview(
+            if (tv && !episodeFocused) live.tufan.app.ui.components.BrowsePreview(
                 item, Modifier.fillMaxSize(),
                 playable = versionOptions.firstOrNull { it.playable != null && live.tufan.app.util.DeviceCaps.canPlay(it.label) }?.playable
                     ?: d?.seasons?.firstOrNull()?.episodes?.firstOrNull()?.playable,
@@ -422,8 +448,9 @@ fun DetailScreen(rawItem: MediaItem) {
                             Spacer(Modifier.height(6.dp))
                             Text(genres.joinToString("  •  "), color = Tc.muted, style = MaterialTheme.typography.bodySmall, maxLines = 1)
                         }
-                        if (!isSeries) {
-                            val all = live.tufan.app.util.AudioInfo.ordered(versionOptions.flatMap { langsOf(it) }.distinct(), wantLang)
+                        run {
+                            val all = live.tufan.app.util.AudioInfo.ordered(
+                                (if (isSeries) srvInfo.values.flatMap { it.langs } else versionOptions.flatMap { langsOf(it) }).distinct(), wantLang)
                             Box(Modifier.padding(top = 6.dp).height(20.dp)) {
                                 if (all.isNotEmpty()) AudioLine(all, size = 13.sp, prefix = "Audio:",
                                     note = if (all.size > 1 && all.first() == live.tufan.app.util.AudioLang.name(wantLang)) "Starts in ${all.first()}" else null)
@@ -497,18 +524,25 @@ fun DetailScreen(rawItem: MediaItem) {
                         modifier = Modifier.padding(start = screenPad(), top = 8.dp))
                 }
             }
-            val seriesSources = (listOf(item) + alts.filter { it.kind == Kind.SERIES }).distinctBy { it.key }
-            if (isSeries && seriesSources.size > 1) {
+            if (isSeries && d != null) {
                 item(key = "srcTitle") {
-                    Text("Source", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = screenPad(), top = 16.dp))
+                    Text("Servers", style = MaterialTheme.typography.titleMedium, modifier = Modifier.padding(start = screenPad(), top = 16.dp))
                 }
                 item(key = "src") {
                     LazyRow(
-                        contentPadding = PaddingValues(horizontal = screenPad(), vertical = 8.dp),
-                        horizontalArrangement = Arrangement.spacedBy(8.dp),
+                        contentPadding = PaddingValues(horizontal = screenPad(), vertical = 10.dp),
+                        horizontalArrangement = Arrangement.spacedBy(14.dp),
                     ) {
-                        items(seriesSources.distinctBy { it.key }, key = { it.key }) { src ->
-                            Chip(listOfNotNull(serverName(src.sourceId, src.ref), src.quality, src.subtitle).joinToString(" · "), src.key == active.key) {
+                        items(seriesSources, key = { it.key }) { src ->
+                            val info = srvInfo[src.key]
+                            val name = serverName(src.sourceId, src.ref)
+                            val st = if (info == null) live.tufan.app.util.ServerStatus.Status(live.tufan.app.util.ServerStatus.Level.UNKNOWN, "Checking…", null)
+                                else live.tufan.app.util.ServerStatus.forServer(name, info.label ?: src.quality, answerMs = info.ms, dead = info.dead)
+                            val what = listOfNotNull(
+                                info?.seasons?.takeIf { it > 0 }?.let { if (it == 1) "1 season" else "$it seasons" },
+                                src.quality ?: info?.label?.let { l -> Regex("(?i)\\b(2160p|1080p|720p|480p)\\b").find(l)?.value },
+                            ).joinToString(" · ").ifBlank { src.subtitle ?: "" }
+                            ServerCard(name, what, st, live.tufan.app.util.AudioInfo.ordered(info?.langs.orEmpty(), wantLang), src.key == active.key) {
                                 active = src
                                 Store.updateTitlePrefs(item) { it.copy(source = src.sourceId) }
                             }
@@ -540,7 +574,9 @@ fun DetailScreen(rawItem: MediaItem) {
                             items(season.episodes.size, key = { ei -> "ep/${active.key}/$seasonIdx/$ei" }) { ei ->
                                 val e = season.episodes[ei]
                                 EpisodeCard(ei, e.title, e.playable.label, Store.progressOf(e.playable.progressKey), shown,
-                                    focusKey = "ep/${active.key}/$seasonIdx/$ei", onLongClick = { episodeMenu(season, ei) }) { playEpisode(seasonIdx, ei) }
+                                    focusKey = "ep/${active.key}/$seasonIdx/$ei", playable = e.playable, want = wantLang,
+                                    onPreview = { f -> episodeFocused = f },
+                                    onLongClick = { episodeMenu(season, ei) }) { playEpisode(seasonIdx, ei) }
                             }
                         }
                     }
@@ -729,22 +765,70 @@ private fun EpisodeRow(index: Int, title: String, sub: String?, progress: Float,
 
 /** TV episode tile: a wide card with the episode number, a ✓ once watched, and a progress line. */
 @Composable
-private fun EpisodeCard(index: Int, title: String, sub: String?, progress: Float, show: MediaItem, focusKey: String, onLongClick: () -> Unit, onClick: () -> Unit) {
+private fun EpisodeCard(index: Int, title: String, sub: String?, progress: Float, show: MediaItem, focusKey: String,
+                        playable: Playable? = null, want: String? = null, onPreview: (Boolean) -> Unit = {},
+                        onLongClick: () -> Unit, onClick: () -> Unit) {
+    var langs by remember(playable?.url) { mutableStateOf(live.tufan.app.util.AudioInfo.known(playable, playable?.label)) }
+    var hasFocus by remember { mutableStateOf(false) }
+    var playing by remember { mutableStateOf(false) }
     Column(Modifier.width(220.dp)) {
-        live.tufan.app.ui.components.FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = RoundedCornerShape(14.dp), focusKey = focusKey, onLongClick = onLongClick) { _ ->
+        live.tufan.app.ui.components.FocusCard(onClick, Modifier.fillMaxWidth().aspectRatio(16f / 9f), shape = RoundedCornerShape(14.dp), focusKey = focusKey, onLongClick = onLongClick,
+            onFocus = { f -> hasFocus = f; onPreview(f); if (!f) playing = false }) { focused ->
             Poster(show, Modifier.fillMaxSize(), wantBackdrop = true)
             Box(Modifier.fillMaxSize().background(Color.Black.copy(alpha = 0.35f)))
+            // the episode itself plays in its tile, a moment after the highlight lands on it
+            if (focused && playable != null) live.tufan.app.ui.components.EpisodePreview(show, playable, Modifier.fillMaxSize(), want,
+                onLangs = { if (it.isNotEmpty()) langs = it }) { playing = it }
             Text("E${index + 1}", color = Color.White, fontSize = 12.sp, fontWeight = FontWeight.Bold,
                 modifier = Modifier.align(Alignment.TopStart).padding(8.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
-            if (progress >= 1f) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).background(Color.Black.copy(alpha = 0.6f), androidx.compose.foundation.shape.CircleShape),
+            if (focused && playing) Text("PREVIEW", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.5.sp,
+                modifier = Modifier.align(Alignment.TopEnd).padding(8.dp).background(Color.Black.copy(alpha = 0.6f), RoundedCornerShape(6.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
+            else if (progress >= 1f) Box(Modifier.align(Alignment.TopEnd).padding(8.dp).size(24.dp).background(Color.Black.copy(alpha = 0.6f), androidx.compose.foundation.shape.CircleShape),
                 contentAlignment = Alignment.Center) { Icon(Icons.Filled.Check, "Watched", tint = Color.White, modifier = Modifier.size(15.dp)) }
-            if (progress in 0.01f..0.99f) Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 9.dp).fillMaxWidth().height(4.dp)
+            if (progress in 0.01f..0.99f && !(focused && playing)) Box(Modifier.align(Alignment.BottomStart).padding(horizontal = 10.dp, vertical = 9.dp).fillMaxWidth().height(4.dp)
                 .background(Color.White.copy(alpha = 0.25f), RoundedCornerShape(2.dp))) {
                 Box(Modifier.fillMaxWidth(progress).height(4.dp).background(Tc.accent, RoundedCornerShape(2.dp)))
             }
         }
         Text(title, color = Color.White, fontSize = 13.sp, fontWeight = FontWeight.SemiBold, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.padding(top = 7.dp))
-        if (sub != null) Text(sub, color = Color(0xFF8A8A98), fontSize = 11.sp, maxLines = 1)
+        // highlighted: the episode's audio languages (bold one plays first); otherwise the usual line
+        Box(Modifier.height(16.dp)) {
+            if (hasFocus && langs.isNotEmpty()) AudioLine(live.tufan.app.util.AudioInfo.ordered(langs, want ?: "en"), size = 11.sp)
+            else if (sub != null) Text(sub, color = Color(0xFF8A8A98), fontSize = 11.sp, maxLines = 1)
+        }
+    }
+}
+
+/** What a server has for a series. */
+data class SrvInfo(val seasons: Int, val label: String?, val ms: Long?, val dead: Boolean, val langs: List<String>, val done: Boolean)
+
+/** A series server: name (SHOWING when it's the one being browsed), seasons and quality, speed, audio languages. */
+@Composable
+private fun ServerCard(name: String, what: String, status: live.tufan.app.util.ServerStatus.Status, langs: List<String>, current: Boolean, onClick: () -> Unit) {
+    val interaction = remember { MutableInteractionSource() }
+    val focused by interaction.collectIsFocusedAsState()
+    Column(
+        Modifier.width(236.dp).clip(RoundedCornerShape(12.dp))
+            .background(if (focused) Color.White else Color.White.copy(alpha = 0.07f))
+            .clickable(interactionSource = interaction, indication = null, onClick = onClick)
+            .padding(horizontal = 14.dp, vertical = 12.dp)
+    ) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Text(name, color = if (focused) Color.Black else Color.White, fontSize = 16.sp, fontWeight = FontWeight.ExtraBold, maxLines = 1,
+                overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
+            if (current) {
+                Spacer(Modifier.width(8.dp))
+                Text("SHOWING", color = Color.White, fontSize = 10.sp, fontWeight = FontWeight.ExtraBold, letterSpacing = 0.4.sp,
+                    modifier = Modifier.background(Tc.accent, RoundedCornerShape(5.dp)).padding(horizontal = 7.dp, vertical = 2.dp))
+            }
+        }
+        Text(what.ifBlank { " " }, color = if (focused) Color(0xFF55556A) else Color(0xFF9A9AA8), fontSize = 13.sp, maxLines = 1, modifier = Modifier.padding(top = 3.dp))
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.padding(top = 4.dp)) {
+            Box(Modifier.size(9.dp).background(status.color, androidx.compose.foundation.shape.CircleShape))
+            Spacer(Modifier.width(7.dp))
+            Text(status.line, color = if (focused) Color.Black else status.color, fontSize = 13.sp, fontWeight = FontWeight.Bold, maxLines = 1)
+        }
+        Box(Modifier.padding(top = 4.dp).height(18.dp)) { if (langs.isNotEmpty()) AudioLine(langs, focused) }
     }
 }
 

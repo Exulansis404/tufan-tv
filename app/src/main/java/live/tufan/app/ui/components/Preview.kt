@@ -197,7 +197,7 @@ object PreviewPlayer {
  */
 @OptIn(UnstableApi::class)
 @Composable
-private fun PreviewVideo(item: MediaItem, playable: Playable?, waitMs: Long, modifier: Modifier, want: String? = null, onLangs: ((List<String>) -> Unit)? = null, onShown: (Boolean) -> Unit) {
+private fun PreviewVideo(item: MediaItem, playable: Playable?, waitMs: Long, modifier: Modifier, want: String? = null, onLangs: ((List<String>) -> Unit)? = null, strict: Boolean = false, onShown: (Boolean) -> Unit) {
     val ctx = LocalContext.current
     val wantNow by androidx.compose.runtime.rememberUpdatedState(want)
     val langsTo by androidx.compose.runtime.rememberUpdatedState(onLangs)
@@ -232,7 +232,11 @@ private fun PreviewVideo(item: MediaItem, playable: Playable?, waitMs: Long, mod
         if (!active) return@LaunchedEffect
         delay(waitMs)
         val s = withTimeoutOrNull(6000) {
-            runCatching { playable?.takeIf { easy(it) }?.let { Catalog.resolve(it) } ?: PreviewStreams.get(item) }.getOrNull()
+            runCatching {
+                // an episode tile plays that very episode (or nothing), never another one
+                if (strict) playable?.takeIf { easy(it, allowHevc = true) }?.let { Catalog.resolve(it) }
+                else playable?.takeIf { easy(it) }?.let { Catalog.resolve(it) } ?: PreviewStreams.get(item)
+            }.getOrNull()
         } ?: return@LaunchedEffect
         if (!s.url.startsWith("http")) return@LaunchedEffect
         val p = PreviewPlayer.get(ctx) ?: return@LaunchedEffect
@@ -295,6 +299,18 @@ fun BrowsePreview(item: MediaItem?, modifier: Modifier = Modifier, playable: Pla
     var shown by remember(item.key) { mutableStateOf(false) }
     val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(600), label = "preview")
     PreviewVideo(item, playable, waitMs, modifier.graphicsLayer { this.alpha = alpha }.background(Color.Black)) { shown = it }
+}
+
+/** The episode's own preview inside its tile, a moment after the highlight lands on it. */
+@Composable
+fun EpisodePreview(show: MediaItem, playable: Playable, modifier: Modifier = Modifier, want: String? = null,
+                   onLangs: (List<String>) -> Unit = {}, onShown: (Boolean) -> Unit = {}) {
+    if (!LocalIsTv.current || !Store.previews.value) return
+    var shown by remember(playable.url) { mutableStateOf(false) }
+    val alpha by animateFloatAsState(if (shown) 1f else 0f, tween(450), label = "epPreview")
+    PreviewVideo(show, playable, 700, modifier.graphicsLayer { this.alpha = alpha }.background(Color.Black), want = want, onLangs = onLangs, strict = true) {
+        shown = it; onShown(it)
+    }
 }
 
 /**
@@ -371,8 +387,10 @@ fun CardPreviewOverlay() {
 }
 
 /** Light enough for a background preview: not 4K, not HEVC (those are heavy for many TVs). */
-private fun easy(p: Playable): Boolean {
+private fun easy(p: Playable, allowHevc: Boolean = false): Boolean {
     val l = (p.label ?: "") + " " + p.url
-    if (Regex("""2160|\b4k\b|uhd|x265|hevc|h\.?265|10[ -]?bit""", RegexOption.IGNORE_CASE).containsMatchIn(l)) return false
+    if (Regex("""2160|\b4k\b|uhd|10[ -]?bit""", RegexOption.IGNORE_CASE).containsMatchIn(l)) return false
+    // 1080p HEVC (common for series) only where the TV decodes it in hardware
+    if (Regex("""x265|hevc|h\.?265""", RegexOption.IGNORE_CASE).containsMatchIn(l) && !(allowHevc && DeviceCaps.hevc)) return false
     return DeviceCaps.canPlay(l)
 }

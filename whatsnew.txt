@@ -1,4 +1,6 @@
 What's new
+• Series: every server shows as a card with its seasons, quality, speed and audio languages; the one you're browsing says SHOWING
+• Series: the highlighted episode plays its own preview inside its tile, with its audio languages underneath
 • Wide banner pictures are searched for much harder, so far fewer titles fall back to a poster; banners are sized to your screen, crisp and small to download
 • Settings: the TMDB key is shown hidden and can't be changed by accident; press Edit to paste a new one (it's checked before it's saved)
 • Audio languages on the preview card and title page: each version lists the languages in its file, the one in bold plays first
