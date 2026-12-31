@@ -1,5 +1,6 @@
 package live.tufan.app.player
 
+import kotlinx.coroutines.async
 import live.tufan.app.data.Meta
 import live.tufan.app.util.AudioLang
 import android.content.Context
@@ -332,7 +333,15 @@ class PlayerActivity : ComponentActivity(), EngineListener {
         startedOk = false; stallSince = 0L; altIdx = 0; softWarned = false
         extSub = null; extLang = ""; subOffset.value = 0L; subResults.value = null; subStatus.value = null
         serverIdx = 0
+        triedServers.clear(); lookedForMore = false; moreCopies.clear(); moreAlts.clear()
         serverLabel.value = p.sourceId?.let { serverName(it, p.url) } ?: req.servers.getOrNull(serverIdx)?.name
+        // the server isn't reachable from this network (e.g. Circle while on SAM's): go straight to the next one
+        if (req.channels == null && unreachable(p.sourceId, p.url) && hasMoreServers()) {
+            val start0 = if (resume) Store.resumePosition(p.progressKey).let { if (it > 30_000) it else 0L } else 0L
+            lastStartMs = start0
+            failover("${serverLabel.value ?: "This server"} can't be reached from this network", hard = true)
+            return
+        }
         val start = if (resume) Store.resumePosition(p.progressKey).let { if (it > 30_000) it else 0L } else 0L
         if (start > 0) flash("Resuming from ${fmt(start)}")
         resolveAndPlay(p, start) { msg -> failover(msg, hard = true) }
@@ -510,18 +519,64 @@ class PlayerActivity : ComponentActivity(), EngineListener {
 
     private fun episodeNums(): Pair<Int?, Int?>? = req.episodeNums?.getOrNull(queueIndex.value)
 
-    private fun hasMoreServers(): Boolean =
-        serverIdx + 1 < req.servers.size || (episodeNums() != null && altIdx < req.seriesAlts.size)
+    // servers already tried for this film (by index in req.servers), and copies found while playing
+    private val triedServers = HashSet<Int>()
+    private var lookedForMore = false
+    private val moreCopies = ArrayDeque<Pair<String, Playable>>()
+    private val moreAlts = ArrayDeque<MediaItem>()
 
-    /** The next server to try for what's playing: (name, stream), or null when there's none left. */
+    private fun isMovie() = req.episodeNums == null && req.channels == null && req.item?.kind == Kind.MOVIE
+
+    private fun hasMoreServers(): Boolean =
+        req.servers.indices.any { it != serverIdx && it !in triedServers } || (episodeNums() != null && altIdx < req.seriesAlts.size) ||
+            (isMovie() && (!lookedForMore || moreCopies.isNotEmpty() || moreAlts.isNotEmpty()))
+
+    /** Can't be reached from this network (checked at start-up), or failed in the last half hour. */
+    private fun unreachable(sourceId: String?, url: String?): Boolean =
+        Catalog.offline(sourceId, url) || ServerHealth.isDead(url) || ServerHealth.isDead(sourceId)
+
+    /**
+     * The next server to try for what's playing: (name, stream), or null when there's none left.
+     * Servers that can be reached from this network go first. For a film, when the list runs out, the other servers
+     * and the file library (SAM FTP / DhakaFlix) are searched for more copies right then.
+     */
     private suspend fun nextCandidate(): Pair<String, Playable>? {
-        while (serverIdx + 1 < req.servers.size) {
-            serverIdx++
-            val s = req.servers[serverIdx]
+        triedServers += serverIdx
+        while (true) {
+            val left = req.servers.indices.filter { it !in triedServers }
+            if (left.isEmpty()) break
+            val pick = left.firstOrNull { i -> val sv = req.servers[i]; !unreachable(sv.playable?.sourceId ?: sv.alt?.sourceId, sv.playable?.url) } ?: left.first()
+            triedServers += pick
+            serverIdx = pick
+            val s = req.servers[pick]
             val p = s.playable ?: s.alt?.let { a ->
                 kotlinx.coroutines.withTimeoutOrNull(9000) { runCatching { Catalog.detail(a).versions.firstOrNull() }.getOrNull() }
             }
             if (p != null) return s.name to p
+        }
+        if (isMovie()) {
+            if (!lookedForMore) {
+                lookedForMore = true
+                val item = req.item!!
+                flash("Looking for this film on the other servers…")
+                val haveUrls = (req.servers.mapNotNull { it.playable?.url } + listOfNotNull(current?.url, req.queue.getOrNull(queueIndex.value)?.url)).toSet()
+                val haveSrc = (req.servers.mapNotNull { it.playable?.sourceId ?: it.alt?.sourceId } + listOfNotNull(item.sourceId)).toSet()
+                val (files, alts) = kotlinx.coroutines.coroutineScope {
+                    val f = async { kotlinx.coroutines.withTimeoutOrNull(12_000) { runCatching { Catalog.fileCopies(item) }.getOrNull() }.orEmpty() }
+                    val a = async { kotlinx.coroutines.withTimeoutOrNull(10_000) { runCatching { Catalog.alternatesFor(item) }.getOrNull() }.orEmpty() }
+                    f.await() to a.await()
+                }
+                files.filter { it.url !in haveUrls }.sortedBy { if (unreachable(it.sourceId, it.url)) 1 else 0 }
+                    .forEach { moreCopies += serverName(it.sourceId, it.url) to it }
+                alts.filter { it.kind == Kind.MOVIE && it.sourceId !in haveSrc }.sortedBy { if (unreachable(it.sourceId, null)) 1 else 0 }
+                    .forEach { moreAlts += it }
+            }
+            while (moreCopies.isNotEmpty()) return moreCopies.removeFirst()
+            while (moreAlts.isNotEmpty()) {
+                val a = moreAlts.removeFirst()
+                val p = kotlinx.coroutines.withTimeoutOrNull(9000) { runCatching { Catalog.detail(a).versions.firstOrNull() }.getOrNull() } ?: continue
+                return serverName(a.sourceId, p.url) to p
+            }
         }
         val nums = episodeNums() ?: return null
         while (altIdx < req.seriesAlts.size) {

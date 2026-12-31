@@ -168,6 +168,11 @@ fun DetailScreen(rawItem: MediaItem) {
     }
     // Each other server's copy is opened in the background, so its card shows the real version name and speed
     // instead of "Play · Not tried yet". null = that server didn't answer.
+    // the film's copies in the file library (SAM FTP / DhakaFlix): servers like any other
+    var fileCopies by remember(item.key) { mutableStateOf<List<Playable>>(emptyList()) }
+    LaunchedEffect(item.key) {
+        if (item.kind == Kind.MOVIE && item.sourceId != Catalog.files.id) fileCopies = runCatching { Catalog.fileCopies(item) }.getOrDefault(emptyList())
+    }
     var altDetails by remember(item.key) { mutableStateOf<Map<String, Detail?>>(emptyMap()) }
     LaunchedEffect(alts) {
         if (item.kind != Kind.MOVIE) return@LaunchedEffect
@@ -210,6 +215,8 @@ fun DetailScreen(rawItem: MediaItem) {
             return when {
                 u != null && (u in deadUrls || live.tufan.app.data.ServerHealth.isDead(u)) -> 2
                 v.alt != null && live.tufan.app.data.ServerHealth.isDead(v.alt.sourceId) -> 2
+                // checked at start-up and not reachable from this network (e.g. Circle while on SAM's network)
+                Catalog.offline(v.sourceId, v.playable?.url) -> 2
                 else -> 0
             }
         }
@@ -263,6 +270,9 @@ fun DetailScreen(rawItem: MediaItem) {
         d?.versions?.forEach { p ->
             val lbl = p.label?.takeIf { it.isNotBlank() } ?: listOfNotNull(shown.quality, shown.subtitle).joinToString(" · ").ifBlank { "Play" }
             add(VersionOption(lbl, serverName(p.sourceId ?: item.sourceId, p.url), p, null))
+        }
+        if (!isSeries) fileCopies.forEach { p ->
+            if (none { it.playable?.url == p.url }) add(VersionOption(p.label ?: "Play", serverName(p.sourceId, p.url), p, null))
         }
         if (!isSeries) alts.forEach { a ->
             val vs = altDetails[a.key]?.versions.orEmpty()

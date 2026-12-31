@@ -122,6 +122,14 @@ object Catalog {
 
     private fun usable(id: String): Boolean = status[id] != false && !Store.hiddenSources.contains(id)
 
+    /** This server was checked and can't be reached from here (another ISP's network, or down). */
+    fun offline(sourceId: String?, url: String? = null): Boolean {
+        if (sourceId == null) return false
+        // the file library's status is SAM FTP's; its Tufan mirror is checked separately when played
+        if (sourceId == files.id && url != null && "172.16.50." !in url) return false
+        return status[sourceId] == false
+    }
+
     // ---------------------------------------------------------------- feeds
 
     val movieFeeds = listOf(
@@ -288,6 +296,29 @@ object Catalog {
             if (sameTitle && yearsMatch(r.year, item.year)) { found.putIfAbsent(r.key, r); remember(r) }
         }
         found.values.filter { it.key != item.key }
+    }
+
+    /**
+     * Copies of a film in the file library (SAM FTP / DhakaFlix and its mirror): matched by title and year.
+     * A folder gives its biggest video file. These count as servers like any other, so a film that's on
+     * SAM FTP plays from there when the others can't be reached (e.g. on SAM's own network).
+     */
+    suspend fun fileCopies(item: MediaItem): List<Playable> = kotlinx.coroutines.withContext(Dispatchers.Default) {
+        if (item.kind != Kind.MOVIE || !usable(files.id)) return@withContext emptyList()
+        val want = Names.titleKey(item.title)
+        val hits = withTimeoutOrNull(9000) { runCatching { files.search(item.title) }.getOrNull() } ?: return@withContext emptyList()
+        hits.filter { Names.titleKey(it.title) == want && yearsMatch(it.year, item.year) }.take(4).map { h ->
+            async {
+                if (h.kind == Kind.FILE) Playable(listOfNotNull(h.quality, h.subtitle).joinToString(" · ").ifBlank { "Play" }, h.ref, sourceId = files.id)
+                else withTimeoutOrNull(6000) {
+                    runCatching {
+                        DirIndexRef.biggestVideo(h.ref)?.let { e ->
+                            Playable(listOfNotNull(Names.quality(e.name), e.size?.let { Names.humanSize(it) }).joinToString(" · ").ifBlank { "Play" }, e.url, sourceId = files.id)
+                        }
+                    }.getOrNull()
+                }
+            }
+        }.awaitAll().filterNotNull().distinctBy { it.url }
     }
 
     // ------------------------------------------------------------- home
@@ -489,4 +520,12 @@ object ServerHealth {
         if (t < System.currentTimeMillis()) { deadUntil.remove(key(urlOrSource)); return false }
         return true
     }
+}
+
+
+/** Small helper so Catalog doesn't depend on the directory reader's details. */
+internal object DirIndexRef {
+    suspend fun biggestVideo(folder: String) = live.tufan.app.sources.DirIndex.list(folder)
+        .filter { !it.isDir && live.tufan.app.util.Names.isVideo(it.name) && !it.name.contains("sample", true) && !it.name.contains("trailer", true) }
+        .maxByOrNull { it.size ?: 0L }
 }

@@ -1,4 +1,7 @@
 What's new
+• Films on SAM FTP now count as a server everywhere: on the title page, in the speed test and when another server fails
+• Servers that can't be reached from your network (e.g. Circle while on SAM's) are skipped straight away instead of waited on
+• If every listed server fails, the player searches the other servers and SAM FTP for the film by itself, also when playing from Continue watching
 • Series: every server shows as a card with its seasons, quality, speed and audio languages; the one you're browsing says SHOWING
 • Series: the highlighted episode plays its own preview inside its tile, with its audio languages underneath
 • Wide banner pictures are searched for much harder, so far fewer titles fall back to a poster; banners are sized to your screen, crisp and small to download
