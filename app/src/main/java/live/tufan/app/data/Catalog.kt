@@ -289,7 +289,7 @@ object Catalog {
         synchronized(alternates) { alternates[key]?.values?.filter { yearsMatch(it.year, item.year) }?.forEach { found[it.key] = it } }
         val others = vodSources.filter { it.id != item.sourceId && usable(it.id) }
         others.map { s ->
-            async { withTimeoutOrNull(6000) { runCatching { s.search(item.title) }.getOrNull() } ?: emptyList() }
+            async { withTimeoutOrNull(6000) { runCatching { s.search(Names.tidyTitle(item.title)) }.getOrNull() } ?: emptyList() }
         }.awaitAll().flatten().map(::normalize).forEach { r ->
             if (r.kind != item.kind) return@forEach
             val sameTitle = Names.titleKey(r.title) == keyNoYear
@@ -306,7 +306,7 @@ object Catalog {
     suspend fun fileCopies(item: MediaItem): List<Playable> = kotlinx.coroutines.withContext(Dispatchers.Default) {
         if (item.kind != Kind.MOVIE || !usable(files.id)) return@withContext emptyList()
         val want = Names.titleKey(item.title)
-        val hits = withTimeoutOrNull(9000) { runCatching { files.search(item.title) }.getOrNull() } ?: return@withContext emptyList()
+        val hits = withTimeoutOrNull(9000) { runCatching { files.search(Names.tidyTitle(item.title)) }.getOrNull() } ?: return@withContext emptyList()
         hits.filter { Names.titleKey(it.title) == want && yearsMatch(it.year, item.year) }.take(4).map { h ->
             async {
                 if (h.kind == Kind.FILE) Playable(listOfNotNull(h.quality, h.subtitle).joinToString(" · ").ifBlank { "Play" }, h.ref, sourceId = files.id)

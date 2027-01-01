@@ -141,16 +141,25 @@ fun DetailScreen(rawItem: MediaItem) {
     }
 
     var switching by remember(item.key) { mutableStateOf(false) }
+    var homeDown by remember(item.key) { mutableStateOf<String?>(null) }
     LaunchedEffect(active.key) {
         // When changing server, keep showing the current page (and keep the focus where it is)
         // until the new episode list is in, instead of blanking the screen.
         error = null; switching = detail != null
         try {
+            // checked at start-up and not reachable from this network: don't wait for it to time out
+            if (detail == null && active.kind == Kind.MOVIE && Catalog.offline(active.sourceId, active.ref))
+                throw java.io.IOException("not reachable from this network")
             val nd = Catalog.detail(active)
             if (seasonIdx >= nd.seasons.size) seasonIdx = 0
             detail = nd
         } catch (e: Exception) {
-            if (detail == null) error = "Couldn't load this title (${e.message ?: "network error"})."
+            if (detail == null && active.kind == Kind.MOVIE) {
+                // its server can't be reached (e.g. Circle while on SAM's network): keep the page and offer the
+                // copies on the other servers and SAM FTP instead of stopping here
+                detail = Detail(active)
+                homeDown = serverName(active.sourceId, active.ref)
+            } else if (detail == null) error = "Couldn't load this title: ${serverName(active.sourceId, active.ref)} can't be reached from this network."
             else Toast.makeText(ctx, "That server didn't answer", Toast.LENGTH_SHORT).show()
         }
         switching = false
@@ -170,8 +179,10 @@ fun DetailScreen(rawItem: MediaItem) {
     // instead of "Play · Not tried yet". null = that server didn't answer.
     // the film's copies in the file library (SAM FTP / DhakaFlix): servers like any other
     var fileCopies by remember(item.key) { mutableStateOf<List<Playable>>(emptyList()) }
+    var fileCopiesDone by remember(item.key) { mutableStateOf(false) }
     LaunchedEffect(item.key) {
         if (item.kind == Kind.MOVIE && item.sourceId != Catalog.files.id) fileCopies = runCatching { Catalog.fileCopies(item) }.getOrDefault(emptyList())
+        fileCopiesDone = true
     }
     var altDetails by remember(item.key) { mutableStateOf<Map<String, Detail?>>(emptyMap()) }
     LaunchedEffect(alts) {
@@ -598,8 +609,11 @@ fun DetailScreen(rawItem: MediaItem) {
                     }
                 }
             }
-            if (d != null && d.seasons.isEmpty() && d.versions.isEmpty() && alts.isEmpty() && error == null) {
-                item(key = "none") { Message("No playable stream was found for this title on its server.") }
+            if (d != null && d.seasons.isEmpty() && d.versions.isEmpty() && versionOptions.isEmpty() && error == null) {
+                item(key = "none") { Message(
+                    if (altsLoading || (item.kind == Kind.MOVIE && !fileCopiesDone)) "Looking for this title on the other servers…"
+                    else if (homeDown != null) "$homeDown can't be reached from this network, and no other server has this title."
+                    else "No playable stream was found for this title on its server.") }
             }
             // The collection, in order: dimmed tiles are the films that aren't on the servers
             coll?.let { (name, parts) ->

@@ -48,6 +48,7 @@ object Names {
             .replace(Regex("""\{[^}]*\}"""), " ")
             .replace(Regex("""\(\s*\)"""), " ")
         s = junkRx.replace(s, " ")
+        s = dropLanguages(s)
         s = s.replace(Regex("""[(\[]\s*$"""), "")
         s = s.replace(Regex("""\s+-\s*$"""), "")
         s = s.replace(Regex("""\s{2,}"""), " ").trim(' ', '-', '.', '(', '[', ',', '|')
@@ -57,6 +58,12 @@ object Names {
     private val tidyRx = Regex(
         """(?i)(?<![a-z])(2160p|1080p|720p|480p|360p|4k|uhd|hdr10\+?|hdr|web-?dl|web-?rip|webrip|blu-?ray|brrip|bdrip|hdrip|dvdrip|dvdscr|hdtv|hdtc|hd-?cam|camrip|pre-?dvd|x264|x265|h\.?264|h\.?265|hevc|10-?bit|esubs?|msubs?|dual[ -]audio|multi[ -]audio|full movie|org audio|uncut|extended cut|extended|remastered)(?![a-z])"""
     )
+
+    // language tags stuck to a title by some servers: "King Hin+Tam+Tel", "Movie (Hindi-English)", "Film [Tam/Tel]"
+    private const val LANG = "hin|hindi|tam|tamil|tel|telugu|eng|english|ben|bangla|bengali|mal|malayalam|kan|kannada|kor|korean|jap|japanese|chi|chinese|urd|urdu|pun|punjabi|mar|marathi|guj|gujarati|spa|spanish|fre|french"
+    private val langGroupRx = Regex("""(?i)\(?\b($LANG)(\s*[+&/,-]\s*($LANG)\b)+\)?""")
+    private val langParenRx = Regex("""(?i)\(\s*($LANG)\s*\)""")
+    fun dropLanguages(s: String): String = langParenRx.replace(langGroupRx.replace(s, " "), " ")
 
     private val dubRx = Regex("""(?i)\(?\b((hindi|bangla|bengali|english|tamil|telugu|korean|multi)\s+)?dubbed\b\)?""")
 
@@ -77,6 +84,7 @@ object Names {
         s = s.replace(Regex("""(?i)\s+(Season|S)\s*\d{1,2}\b.*$"""), " ")
         s = tidyRx.replace(s, " ")
         s = dubRx.replace(s, " ")
+        s = dropLanguages(s)
         s = s.replace(Regex("""\(\s*\)"""), " ")
         s = s.replace(Regex("""\s{2,}"""), " ").trim(' ', '-', '|', '·', ',', '.', ':')
         return s.ifBlank { raw.trim() }

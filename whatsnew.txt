@@ -1,4 +1,6 @@
 What's new
+• On a network where only SAM FTP answers, a film's page no longer stops at "Couldn't load this title": it finds the film on SAM FTP and plays it from there
+• Titles like "King Hin+Tam+Tel" are matched to the same film on other servers (language tags are ignored when matching)
 • Films on SAM FTP now count as a server everywhere: on the title page, in the speed test and when another server fails
 • Servers that can't be reached from your network (e.g. Circle while on SAM's) are skipped straight away instead of waited on
 • If every listed server fails, the player searches the other servers and SAM FTP for the film by itself, also when playing from Continue watching
